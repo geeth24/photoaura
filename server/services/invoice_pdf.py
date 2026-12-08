@@ -5,7 +5,7 @@ from typing import Optional
 
 from fpdf.enums import MethodReturnValue
 
-from services.booking_service import DEFAULT_PHOTOGRAPHER, ZELLE, photographer, clock, day, dollars, long_date
+from services.booking_service import DEFAULT_PHOTOGRAPHER, photographer, zelle_handles, clock, day, dollars, long_date
 from services.studio_pdf import BODY_TOP, BRAND, INK, MARGIN, MUTED, RULE, StudioDoc, inline, rule
 
 STUDIO_NAME = "Reactive Shots Studios"
@@ -184,7 +184,7 @@ def _paid_stamp(pdf: StudioDoc, x: float, y: float, paid_on: Optional[date]):
 def _how_to_pay(pdf: StudioDoc, inv: dict, x: float, y: float, w: float):
     _micro(pdf, "How to pay", x, y, w)
     lines = [
-        f"**Zelle** to {ZELLE}",
+        f"**Zelle** to {' or '.join(zelle_handles(inv.get('photographer')))}",
         f"Memo: **{inv['memo']}**",
         f"**Cash** or **check** in person, with {inv['booking_number']} on the check's memo line",
     ]

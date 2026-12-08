@@ -214,6 +214,8 @@ def main():
             check("notes_internal" not in cb and "signed_ip" not in cb["contract"], "client shape hides internals")
             check(cb["contract"]["markdown"].startswith("# PHOTOGRAPHY"), "client gets the contract snapshot")
             check(cb["payment_instructions"]["memo"] == f"{num} retainer", "memo names the retainer")
+            check(cb["payment_instructions"]["zelle_options"] == ["zelle@reactiveshots.com", "(972) 829-5173"],
+                  "the studio's bookings keep both Zelle options")
 
             print("invoice")
             filename = f'attachment; filename="Reactive Shots Studios Invoice INV-{num}.pdf"'
@@ -558,6 +560,10 @@ def main():
                    json={"full_name": "Test Client", "consent": True, "contract_hash": kc["contract"]["hash"]})
             kc = c.get(f"/api/me/bookings/{knum}", headers=C).json()
             check(kc["payment_instructions"]["memo"] == f"{knum} payment", "memo says payment")
+            pi = kc["payment_instructions"]
+            check(pi["zelle"] == pi["zelle_phone"] == "(214) 972-6158" and pi["zelle_options"] == ["(214) 972-6158"]
+                  and "Zelle: (214) 972-6158." in kc["contract"]["markdown"]
+                  and "zelle@reactiveshots.com" not in kc["contract"]["markdown"], "clients Zelle Kevin directly")
             line = c.get(f"/api/bookings/{knum}", headers=A).json()["payments"][0]
             r = c.patch(f"/api/bookings/{knum}", json={"payment_plan": "standard"}, headers=A)
             check(r.status_code == 409, "plan is locked once signed")

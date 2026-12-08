@@ -10,8 +10,6 @@ CONTRACTS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__f
 TEMPLATE_PATH = os.path.join(CONTRACTS_DIR, "photography_services.md")
 LOGO_PATH = os.path.join(CONTRACTS_DIR, "rs-logo.png")
 
-ZELLE = "zelle@reactiveshots.com"
-ZELLE_PHONE = "(972) 829-5173"
 PAYMENT_METHODS = ["Zelle", "Cash", "Check"]
 METHODS = {"zelle": "Zelle", "cash": "Cash", "check": "Check", "other": "Other"}
 CONSENT_TEXT = (
@@ -20,16 +18,22 @@ CONSENT_TEXT = (
 # who shoots the booking; rates override the package's hourly rate
 PHOTOGRAPHERS = {
     "geeth": {"name": "Geeth Gunnampalli", "email": "geeth@reactiveshots.com", "phone": "+1 (972) 829-5173",
-              "rates": {}},
+              "rates": {}, "zelle": ["zelle@reactiveshots.com", "(972) 829-5173"]},
     # until he's 18: overtime only by mutual agreement, never past midnight, and Geeth co-signs
     "kevin": {"name": "Kevin Gunnampalli", "email": "kevin@reactiveshots.com", "phone": "+1 (214) 972-6158",
-              "rates": {"event-photo": 7000}, "overtime_cents": 8500, "born": date(2009, 5, 27)},
+              "rates": {"event-photo": 7000}, "overtime_cents": 8500, "born": date(2009, 5, 27),
+              "zelle": ["(214) 972-6158"]},
 }
 DEFAULT_PHOTOGRAPHER = "geeth"
 
 
 def photographer(key: Optional[str]) -> dict:
     return PHOTOGRAPHERS.get(key or DEFAULT_PHOTOGRAPHER) or PHOTOGRAPHERS[DEFAULT_PHOTOGRAPHER]
+
+
+def zelle_handles(shooter: Optional[str]) -> list:
+    """Where clients send Zelle on this photographer's bookings, first choice first."""
+    return photographer(shooter)["zelle"]
 
 
 def is_minor(shooter: Optional[str], on: Optional[date]) -> bool:
@@ -308,6 +312,7 @@ def contract_fields(b, client_name: str, client_email: str, number: str, agreeme
         "photographer_email": photographer(shooter)["email"],
         "photographer_phone": photographer(shooter)["phone"],
         "studio_owner": PHOTOGRAPHERS[DEFAULT_PHOTOGRAPHER]["name"],
+        "zelle": " or ".join(zelle_handles(shooter)),
         "hourly_rate": money(rate),
         "overtime_half_hour": money(rate // 2),
         "booking_number": number,
