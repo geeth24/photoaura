@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { ArrowUpRight, CalendarHeart, FileSignature, ReceiptText } from "lucide-react"
-import { fmtDay, money, parseDay } from "@/lib/bookings"
+import { fmtDay, holdWord, money, parseDay } from "@/lib/bookings"
 import type { MyBookingSummary } from "@/lib/types"
 
 // the booking worth surfacing on home: something to sign, then something to pay, then the next event
@@ -32,7 +32,7 @@ export function BookingCard({ booking: b }: { booking: MyBookingSummary }) {
           icon: FileSignature,
           eyebrow: "Action needed",
           title: "Review and sign your agreement",
-          body: `${b.event_type} · ${fmtDay(b.event_date)}. Your date is held once it's signed and the retainer arrives.`,
+          body: `${b.event_type} · ${fmtDay(b.event_date)}. Your date is held once it's signed and the ${holdWord(b.payment_plan)} arrives.`,
           cta: "Review & sign",
         }
       : b.action === "pay" && b.next_payment

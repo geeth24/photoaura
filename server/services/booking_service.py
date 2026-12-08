@@ -17,7 +17,33 @@ METHODS = {"zelle": "Zelle", "cash": "Cash", "check": "Check", "other": "Other"}
 CONSENT_TEXT = (
     "I agree to sign this agreement electronically, and that typing my name below is my signature."
 )
-PHOTOGRAPHER = "Geeth Gunnampalli"
+# who shoots the booking; rates override the package's hourly rate
+PHOTOGRAPHERS = {
+    "geeth": {"name": "Geeth Gunnampalli", "email": "geeth@reactiveshots.com", "phone": "+1 (972) 829-5173",
+              "rates": {}},
+    # until he's 18: overtime only by mutual agreement, never past midnight, and Geeth co-signs
+    "kevin": {"name": "Kevin Gunnampalli", "email": "kevin@reactiveshots.com", "phone": "+1 (214) 972-6158",
+              "rates": {"event-photo": 7000}, "overtime_cents": 8500, "born": date(2009, 5, 27)},
+}
+DEFAULT_PHOTOGRAPHER = "geeth"
+
+
+def photographer(key: Optional[str]) -> dict:
+    return PHOTOGRAPHERS.get(key or DEFAULT_PHOTOGRAPHER) or PHOTOGRAPHERS[DEFAULT_PHOTOGRAPHER]
+
+
+def is_minor(shooter: Optional[str], on: Optional[date]) -> bool:
+    """Whether the photographer is still under 18 on the event day (today if it isn't set)."""
+    born = photographer(shooter).get("born")
+    if not born:
+        return False
+    on = on or date.today()
+    eighteen = born.replace(year=born.year + 18)
+    return on < eighteen
+
+
+def package_rate(pkg: dict, shooter: Optional[str]) -> Optional[int]:
+    return photographer(shooter)["rates"].get(pkg.get("key"), pkg.get("rate_cents"))
 
 # mirrors reactiveshots.com pricing
 BOOKING_PACKAGES = [
@@ -49,19 +75,50 @@ PACKAGES_BY_KEY = {p["key"]: p for p in BOOKING_PACKAGES}
 PHOTO_OVERTIME_CENTS = 15000
 VIDEO_OVERTIME_CENTS = 30000
 
-SCHEDULE = [
-    ("retainer", "Booking retainer", 10),
-    ("event_day", "Event-day payment", 40),
-    ("final", "Final payment", 50),
-]
 MEMO_WORDS = {"retainer": "retainer", "event_day": "event day", "final": "final", "extra": "final"}
 
+# retainer / event day / final, as percents of the fee
+PAYMENT_PLANS = {
+    "standard": (10, 40, 50),
+    "full": (100, 0, 0),
+    "half": (50, 0, 50),
+}
 
-def schedule_amounts(total_fee: int) -> dict:
-    """10 / 40 / 50 of the fee; the final absorbs any rounding."""
-    retainer = (total_fee * 10 + 50) // 100
-    event_day = (total_fee * 40 + 50) // 100
-    return {"retainer": retainer, "event_day": event_day, "final": total_fee - retainer - event_day}
+
+def plan_split(plan: Optional[str], split=None) -> tuple:
+    if plan == "custom" and split:
+        return tuple(int(x) for x in split)
+    return PAYMENT_PLANS.get(plan or "standard", PAYMENT_PLANS["standard"])
+
+
+def valid_split(split) -> bool:
+    """A custom plan: three whole percents adding to 100, with something due on signing."""
+    try:
+        r, e, f = (int(x) for x in split)
+    except (TypeError, ValueError):
+        return False
+    return min(r, e, f) >= 0 and r > 0 and r + e + f == 100
+
+
+def schedule_lines(plan: Optional[str], split=None) -> list:
+    """(kind, label, percent) for each payment the plan actually asks for."""
+    r, e, f = plan_split(plan, split)
+    if r == 100:
+        return [("retainer", "Payment in full", 100)]
+    labels = {"retainer": "Booking retainer", "event_day": "Event-day payment", "final": "Final payment"}
+    return [(k, labels[k], pct) for k, pct in (("retainer", r), ("event_day", e), ("final", f)) if pct > 0]
+
+
+def schedule_amounts(total_fee: int, plan: Optional[str] = None, split=None) -> dict:
+    """Each line's share of the fee; the last line absorbs any rounding."""
+    lines = schedule_lines(plan, split)
+    out = {"retainer": 0, "event_day": 0, "final": 0}
+    left = total_fee
+    for i, (kind, _, pct) in enumerate(lines):
+        amount = left if i == len(lines) - 1 else (total_fee * pct + 50) // 100
+        out[kind] = amount
+        left -= amount
+    return out
 
 
 # ---- formatting ----
@@ -124,10 +181,12 @@ def package_label(package_key: str, package_name: Optional[str], hours, rate_cen
     return label
 
 
-def overtime_rate(package_key: str, includes_video: bool, entered: Optional[int]) -> int:
+def overtime_rate(package_key: str, includes_video: bool, entered: Optional[int], shooter: Optional[str] = None) -> int:
     pkg = PACKAGES_BY_KEY.get(package_key)
+    if photographer(shooter).get("overtime_cents"):
+        return photographer(shooter)["overtime_cents"]
     if pkg and pkg["pricing"] == "hourly":
-        return pkg["rate_cents"]
+        return package_rate(pkg, shooter)
     if entered:
         return entered
     return VIDEO_OVERTIME_CENTS if includes_video else PHOTO_OVERTIME_CENTS
@@ -185,12 +244,42 @@ def contract_hash(markdown: str) -> str:
     return hashlib.sha256(markdown.encode("utf-8")).hexdigest()
 
 
+def is_standard_plan(plan: Optional[str], split=None) -> bool:
+    return plan_split(plan, split) == PAYMENT_PLANS["standard"]
+
+
+def payment_terms(plan: Optional[str], split, amounts: dict) -> str:
+    """The Payment section's schedule bullets for this booking's plan."""
+    if is_standard_plan(plan, split):
+        lines = [
+            f"- **Booking Retainer (10%):** A non-refundable retainer equal to 10% of the Total Fee (${money(amounts['retainer'])}) is due upon signing to reserve the event date. The date is not secured until both the signed Agreement and the retainer are received.",
+            f"- **Event-Day Payment (40%):** 40% of the Total Fee (${money(amounts['event_day'])}) is due upon completion of event coverage.",
+        ]
+    else:
+        lines = []
+        for kind, _, pct in schedule_lines(plan, split):
+            amount = money(amounts[kind])
+            if kind == "retainer" and pct == 100:
+                lines.append(f"- **Payment in Full (100%):** The full Total Fee (${amount}) is due upon signing to reserve the event date. The date is not secured until both the signed Agreement and the payment are received.")
+            elif kind == "retainer":
+                lines.append(f"- **Booking Retainer ({pct}%):** {pct}% of the Total Fee (${amount}) is due upon signing to reserve the event date. The date is not secured until both the signed Agreement and the retainer are received.")
+            elif kind == "event_day":
+                lines.append(f"- **Event-Day Payment ({pct}%):** {pct}% of the Total Fee (${amount}) is due upon completion of event coverage.")
+    _, _, final_pct = plan_split(plan, split)
+    if final_pct:
+        lines.append(f"- **Final Payment ({final_pct}%):** The remaining {final_pct}% (${money(amounts['final'])}) is due when the gallery preview is delivered. Until the final balance is paid in full, preview images may be watermarked and downloads may be restricted. Unwatermarked high-resolution files and full download access are released once the final payment is received.")
+        lines.append("- **Late Payment:** If the final payment is not received within 30 days of gallery delivery, the Photographer may suspend access to the gallery until the balance is paid. Full-resolution files are not released until payment is received in full.")
+    return "\n".join(lines)
+
+
 def contract_fields(b, client_name: str, client_email: str, number: str, agreement_on: date) -> dict:
     """Template values for a booking-like object (a Booking row or a preview)."""
-    amounts = schedule_amounts(b.total_fee_cents or 0)
-    rate = overtime_rate(b.package_key, b.includes_video, b.hourly_rate_cents)
+    shooter = getattr(b, "photographer", None)
+    plan, split = getattr(b, "payment_plan", None), getattr(b, "payment_split", None)
+    amounts = schedule_amounts(b.total_fee_cents or 0, plan, split)
+    rate = overtime_rate(b.package_key, b.includes_video, b.hourly_rate_cents, shooter)
     pkg = PACKAGES_BY_KEY.get(b.package_key) or {}
-    pkg_rate = pkg.get("rate_cents") if pkg.get("pricing") == "hourly" else None
+    pkg_rate = package_rate(pkg, shooter) if pkg.get("pricing") == "hourly" else None
     fee = b.total_fee_cents or 0
     list_price = int(round(pkg_rate * b.hours)) if pkg_rate and b.hours else pkg.get("rate_cents") or 0
     overridden = bool(getattr(b, "fee_overridden", False)) and pkg.get("key") != "custom"
@@ -213,6 +302,12 @@ def contract_fields(b, client_name: str, client_email: str, number: str, agreeme
         "retainer_amount": money(amounts["retainer"]),
         "event_day_amount": money(amounts["event_day"]),
         "final_amount": money(amounts["final"]),
+        "payment_terms": payment_terms(plan, split, amounts),
+        "overtime_when": "added to the final payment" if amounts["final"] else "billed after the event",
+        "photographer_name": photographer(shooter)["name"],
+        "photographer_email": photographer(shooter)["email"],
+        "photographer_phone": photographer(shooter)["phone"],
+        "studio_owner": PHOTOGRAPHERS[DEFAULT_PHOTOGRAPHER]["name"],
         "hourly_rate": money(rate),
         "overtime_half_hour": money(rate // 2),
         "booking_number": number,

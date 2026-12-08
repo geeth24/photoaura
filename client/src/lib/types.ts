@@ -278,6 +278,7 @@ export type NextPayment = {
 export type BookingSummary = {
   number: string
   status: BookingStatus
+  payment_plan?: PaymentPlan
   client: { user_id: number; full_name: string; email: string }
   event_type: string
   event_date: string
@@ -364,6 +365,10 @@ export type Booking = {
     outdated?: boolean
   }
   private_photos?: boolean
+  photographer?: BookingPhotographer
+  payment_plan?: PaymentPlan
+  // retainer, event day, final percents
+  payment_split?: [number, number, number]
   album: { id?: number; slug: string; name: string; locked: boolean } | null
   details_for_client: string | null
   notes_internal?: string | null
@@ -396,9 +401,25 @@ export type BookingInput = {
   hourly_rate_cents?: number
   revisions?: number
   private_photos?: boolean
+  photographer?: string
+  payment_plan?: PaymentPlan
+  payment_split?: number[]
   details_for_client?: string
   notes_internal?: string
 }
+
+export type PaymentPlan = "standard" | "full" | "half" | "custom"
+
+export type BookingPhotographer = {
+  key: string
+  name: string
+  email: string
+  phone: string
+  // package key -> hourly rate in cents, where it differs from the package
+  rates?: Record<string, number>
+}
+
+export type ScheduleLine = { kind: string; label: string; percent: number; amount_cents: number }
 
 export type BookingPreview = {
   amounts: {
@@ -408,5 +429,6 @@ export type BookingPreview = {
     event_day: number
     final: number
   }
+  schedule?: ScheduleLine[]
   contract_markdown: string
 }

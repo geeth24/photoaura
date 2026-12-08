@@ -481,6 +481,10 @@ class Booking(Base):
     includes_video: Mapped[bool] = mapped_column(Boolean, server_default="false", default=False)
     # studio only uses the photos with the client's permission
     private_photos: Mapped[bool] = mapped_column(Boolean, server_default="false", default=False)
+    photographer: Mapped[str] = mapped_column(String(20), server_default="geeth", default="geeth")
+    # standard (10/40/50) | full | half | custom, with custom percents in payment_split
+    payment_plan: Mapped[str] = mapped_column(String(20), server_default="standard", default="standard")
+    payment_split: Mapped[Optional[Any]] = mapped_column(JSON)
     revisions: Mapped[Optional[int]] = mapped_column(Integer)
     hourly_rate_cents: Mapped[Optional[int]] = mapped_column(Integer)
     total_fee_cents: Mapped[int] = mapped_column(Integer, server_default="0", default=0)

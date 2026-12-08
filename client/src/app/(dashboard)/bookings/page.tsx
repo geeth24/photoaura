@@ -149,7 +149,7 @@ function StudioBookings() {
                   {b.number}
                 </span>
                 <span className="col-start-2 row-start-1 lg:hidden">
-                  <StatusChip status={b.status} />
+                  <StatusChip status={b.status} plan={b.payment_plan} />
                 </span>
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-medium text-text-primary">{b.client.full_name}</span>
@@ -165,7 +165,7 @@ function StudioBookings() {
                   <span className="block text-[11px] tabular-nums text-text-faint">{money(b.paid_cents)} paid</span>
                 </span>
                 <span className="hidden lg:block">
-                  <StatusChip status={b.status} />
+                  <StatusChip status={b.status} plan={b.payment_plan} />
                 </span>
                 <span className="col-span-2 flex items-center justify-between gap-3 lg:col-span-1">
                   {b.next_payment ? (
@@ -296,7 +296,7 @@ function ClientBookingCard({ b }: { b: MyBookingSummary }) {
           <p className="mt-2 font-heading text-2xl leading-tight tracking-tight text-text-primary">{b.event_type}</p>
           <p className="mt-1 text-[13px] text-text-secondary">{fmtDay(b.event_date)}</p>
         </div>
-        <StatusChip status={b.status} />
+        <StatusChip status={b.status} plan={b.payment_plan} />
       </div>
       <div className="mt-auto flex items-end justify-between gap-4 border-t border-border-subtle pt-4">
         <p className="text-[13px] text-text-muted">

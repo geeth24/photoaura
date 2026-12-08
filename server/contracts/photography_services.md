@@ -1,5 +1,5 @@
 <!--
-version: 2026-10-07.4
+version: 2026-12-07.2
 Master contract. {{field}} is filled per booking; {{#video}}…{{/video}} only shows on
 packages that include video, {{^video}}…{{/video}} only on photo-only ones.
 Markdown subset: "# " title, "## " headings, "- " bullets, "  - " sub-bullets, **bold**.
@@ -9,10 +9,10 @@ Markdown subset: "# " title, "## " headings, "- " bullets, "  - " sub-bullets, *
 
 **This {{^video}}Photography Services Agreement{{/video}}{{#video}}Photography & Videography Services Agreement{{/video}} ("Agreement") is entered into as of {{agreement_date}} by and between:**
 
-**Photographer:** Geeth Gunnampalli
+**Photographer:** {{photographer_name}}
 Geeth Gunnampalli d/b/a Reactive Shots Studios | reactiveshots.com
 
-Email: geeth@reactiveshots.com | Phone: +1 (972) 829-5173
+Email: {{photographer_email}} | Phone: {{photographer_phone}}
 
 **Client: {{client_name}}**
 **Email: {{client_email}}**
@@ -35,18 +35,15 @@ Reactive Shots Studios ("Photographer") agrees to provide professional {{^video}
 ## 2. Payment
 
 - **Total Fee:** ${{total_fee}}{{total_fee_note}}. The payments below are percentages of the Total Fee.
-- **Booking Retainer (10%):** A non-refundable retainer equal to 10% of the Total Fee (${{retainer_amount}}) is due upon signing to reserve the event date. The date is not secured until both the signed Agreement and the retainer are received.
-- **Event-Day Payment (40%):** 40% of the Total Fee (${{event_day_amount}}) is due upon completion of event coverage.
-- **Final Payment (50%):** The remaining 50% (${{final_amount}}) is due when the gallery preview is delivered. Until the final balance is paid in full, preview images may be watermarked and downloads may be restricted. Unwatermarked high-resolution files and full download access are released once the final payment is received.
-- **Late Payment:** If the final payment is not received within 30 days of gallery delivery, the Photographer may suspend access to the gallery until the balance is paid. Full-resolution files are not released until payment is received in full.
-- **Overtime:** The first 15 minutes past the contracted end time are complimentary. If the Client asks the Photographer to stay longer, additional coverage is subject to Photographer availability, billed at ${{overtime_half_hour}} per 30 minutes, and added to the final payment.
+{{payment_terms}}
+- **Overtime:** The first 15 minutes past the contracted end time are complimentary. {{^minor}}If the Client asks the Photographer to stay longer, additional coverage is subject to Photographer availability, billed at ${{overtime_half_hour}} per 30 minutes, and {{overtime_when}}.{{/minor}}{{#minor}}Additional coverage requires the agreement of both the Client and the Photographer at the event, is billed at ${{overtime_half_hour}} per 30 minutes, and is {{overtime_when}}. Coverage will not continue past 12:00 AM.{{/minor}}
 
 **Accepted Payment Methods:** Zelle, cash, or check. Zelle: zelle@reactiveshots.com or (972) 829-5173. Please include your booking number ({{booking_number}}) in the Zelle memo.
 
 ## 3. Rescheduling & Cancellation
 
 - **Rescheduling:** Requests must be made at least 48 hours before the scheduled start time. One reschedule may be accommodated subject to Photographer availability. Additional rescheduling requests may be subject to a $50 fee.
-- **Cancellation by the Client:** The booking retainer is non-refundable and compensates the Photographer for reserving the date and declining other work. If the Client cancels within 7 days of the event date, the Event-Day Payment (40%) also becomes due. Cancellations must be made in writing; email is sufficient.
+- **Cancellation by the Client:** {{#standard}}The booking retainer is non-refundable and compensates the Photographer for reserving the date and declining other work. If the Client cancels within 7 days of the event date, the Event-Day Payment (40%) also becomes due.{{/standard}}{{^standard}}10% of the Total Fee is non-refundable and compensates the Photographer for reserving the date and declining other work. If the Client cancels within 7 days of the event date, 50% of the Total Fee is owed. Anything paid beyond the amount owed is refunded.{{/standard}} Cancellations must be made in writing; email is sufficient.
 - **Cancellation by the Photographer:** If the Photographer cancels and cannot provide a suitable substitute, all payments received will be refunded.
 - **Emergencies:** If an emergency or circumstance beyond the Photographer’s reasonable control prevents performance, Reactive Shots Studios will promptly notify the Client and, when reasonably possible, offer a substitute photographer, a rescheduling option, or a refund of amounts paid for services not provided.
 
@@ -76,4 +73,4 @@ The Photographer is not responsible for missed or limited coverage caused by cir
 
 ## 8. Signatures
 
-By signing below, the Client acknowledges that they have read, understood, and agreed to all terms of this Agreement. Electronic signatures and electronically transmitted copies will be treated as originals.
+By signing below, the Client acknowledges that they have read, understood, and agreed to all terms of this Agreement. Electronic signatures and electronically transmitted copies will be treated as originals.{{#minor}} Because the Photographer is under 18, {{studio_owner}} also signs this Agreement for Reactive Shots Studios.{{/minor}}

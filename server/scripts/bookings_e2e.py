@@ -16,7 +16,9 @@ import os
 import sys
 import time
 import uuid
-from datetime import datetime
+from datetime import date, datetime, timedelta
+
+EVENT_DAY = date.today() + timedelta(days=60)
 
 if os.environ.get("POSTGRES_HOST", "localhost") not in ("localhost", "127.0.0.1"):
     sys.exit("refusing to run: POSTGRES_HOST must be a local database")
@@ -139,7 +141,7 @@ def main():
                 "client": {"full_name": "Priya Sharma", "email": f"priya-{RUN}@example.test"},
                 "client_phone": "+1 (555) 010-0100",
                 "event_type": "Wedding",
-                "event_date": "2026-11-14",
+                "event_date": EVENT_DAY.isoformat(),
                 "start_time": "17:00",
                 "end_time": "21:30",
                 "location": "Hilton Anatole, Dallas",
@@ -154,7 +156,8 @@ def main():
             md = pv["contract_markdown"]
             check("first 15 minutes past the contracted end time are complimentary" in md
                   and "$75.00 per 30 minutes" in md, "overtime: 15 minutes free, then half the hourly rate per 30 min")
-            check("Saturday, November 14, 2026" in md and "5:00 PM – 9:30 PM" in md, "dates and times formatted")
+            check(f"{EVENT_DAY:%A, %B} {EVENT_DAY.day}, {EVENT_DAY.year}" in md and "5:00 PM – 9:30 PM" in md,
+                  "dates and times formatted")
             check("Event Photography — Photos Only (4.5 hours at $150/hr)" in md, "package line")
             check("$675.00" in md and "$67.50" in md and "$75.00 per 30 minutes" in md, "money formatted")
             check("{{" not in md and "videography" not in md.lower(), "no placeholders, photo-only wording")
@@ -383,6 +386,39 @@ def main():
             proof = Image.open(io.BytesIO(s3_client.get_object(Bucket=BUCKET, Key=f"{SLUG}/IMG_0003-preview.jpg")["Body"].read()))
             check(proof.format == "JPEG" and proof.size == (800, 1200), f"proof orientation applied {proof.size}")
 
+            check(c.get(f"/api/album/{SLUG}/", headers=P).status_code == 404, "client can't open it before delivery")
+
+            r = c.post(f"/api/upload-files/?album_name={ALBUM_NAME}&face_detection=false",
+                       files=[("files", ("IMG_0004.jpg", jpeg((90, 90, 90)), "image/jpeg"))], headers=A)
+            wait_job(c, A)
+            with session_scope() as s:
+                m = s.query(FileMetadata).filter_by(album_id=album_id, original_filename="IMG_0004.jpg").first()
+                check(m is not None and m.held and m.filename == "IMG_0004-preview.jpg", "new upload stored held")
+
+            r = c.post(f"/api/album/{SLUG}/revisions", data={"notify": "false"},
+                       files=[("files", ("IMG_0001.jpg", jpeg((250, 250, 0)), "image/jpeg"))], headers=A)
+            check(r.status_code == 200, f"revision {r.status_code} {r.text[:200]}")
+            wait_job(c, A)
+            k = set(keys(f"{SLUG}/"))
+            with session_scope() as s:
+                m = s.query(FileMetadata).filter_by(album_id=album_id, base_name="img_0001").first()
+                check(m.held and m.original_filename == "IMG_0001_v2.jpg" and m.filename == "IMG_0001_v2-preview.jpg",
+                      f"revision held ({m.original_filename}, {m.filename})")
+            # the v1 proof stays so clients can compare versions while it's locked
+            check(f"{SLUG}/_hold/{token}/IMG_0001_v2.jpg" in k and f"{SLUG}/IMG_0001_v2-preview.jpg" in k
+                  and f"{SLUG}/IMG_0001-preview.jpg" in k and f"{SLUG}/IMG_0001_v2.jpg" not in k,
+                  "revision gets its own proof, v1's proof is kept")
+            photo_id = next(p["file_metadata"]["id"] for p in c.get(f"/api/album/{SLUG}/", headers=A).json()["album_photos"]
+                            if p["file_metadata"]["filename"].startswith("IMG_0001"))
+
+            print("delivered + final -> unlock")
+            rendered.clear()
+            r = c.post(f"/api/bookings/{num}/delivered", headers=A).json()
+            check(r["status"] == "delivered" and r["delivered_at"], "delivered")
+            dl = emails("gallery-delivered")
+            check(len(dl) == 1 and dl[0]["finalAmount"] == "$450.00" and dl[0]["memo"] == f"{num} final"
+                  and dl[0]["albumName"] == ALBUM_NAME, f"gallery-delivered {dl}")
+            check(c.get("/api/me/bookings", headers=P).json()[0]["action"] == "pay", "client action pay")
             album_json = c.get(f"/api/album/{SLUG}/", headers=P).json()
             check(album_json["locked"] and album_json["booking_number"] == num, "album JSON locked + booking")
             check("hold_token" not in str(album_json) and token not in str(album_json), "hold token never exposed")
@@ -402,36 +438,8 @@ def main():
                 rr = getattr(c, method)(path, headers=P)
                 check(rr.status_code == 403 and rr.json()["detail"] == LOCKED, f"{path.split('?')[0]} refused")
             check(c.get(f"/api/album/{SLUG}/view?secret={album_json['secret']}").json()["locked"], "share view locked")
-
-            r = c.post(f"/api/upload-files/?album_name={ALBUM_NAME}&face_detection=false",
-                       files=[("files", ("IMG_0004.jpg", jpeg((90, 90, 90)), "image/jpeg"))], headers=A)
-            wait_job(c, A)
-            with session_scope() as s:
-                m = s.query(FileMetadata).filter_by(album_id=album_id, original_filename="IMG_0004.jpg").first()
-                check(m is not None and m.held and m.filename == "IMG_0004-preview.jpg", "new upload stored held")
-
-            r = c.post(f"/api/album/{SLUG}/revisions", data={"notify": "false"},
-                       files=[("files", ("IMG_0001.jpg", jpeg((250, 250, 0)), "image/jpeg"))], headers=A)
-            check(r.status_code == 200, f"revision {r.status_code} {r.text[:200]}")
-            wait_job(c, A)
-            k = set(keys(f"{SLUG}/"))
-            with session_scope() as s:
-                m = s.query(FileMetadata).filter_by(album_id=album_id, base_name="img_0001").first()
-                check(m.held and m.original_filename == "IMG_0001_v2.jpg" and m.filename == "IMG_0001_v2-preview.jpg",
-                      f"revision held ({m.original_filename}, {m.filename})")
-            check(f"{SLUG}/_hold/{token}/IMG_0001_v2.jpg" in k and f"{SLUG}/IMG_0001-preview.jpg" not in k
-                  and f"{SLUG}/IMG_0001_v2.jpg" not in k, "revision proof regenerated, old proof gone")
-            photo_id = album_json["album_photos"][0]["file_metadata"]["id"]
-            check(c.get(f"/api/photo/{photo_id}/versions", headers=P).json() == [], "no clean versions while locked")
-
-            print("delivered + final -> unlock")
-            rendered.clear()
-            r = c.post(f"/api/bookings/{num}/delivered", headers=A).json()
-            check(r["status"] == "delivered" and r["delivered_at"], "delivered")
-            dl = emails("gallery-delivered")
-            check(len(dl) == 1 and dl[0]["finalAmount"] == "$450.00" and dl[0]["memo"] == f"{num} final"
-                  and dl[0]["albumName"] == ALBUM_NAME, f"gallery-delivered {dl}")
-            check(c.get("/api/me/bookings", headers=P).json()[0]["action"] == "pay", "client action pay")
+            vers = c.get(f"/api/photo/{photo_id}/versions", headers=P).json()
+            check(vers and all("-preview" in v["image"] for v in vers), f"earlier versions show as watermarked proofs {vers}")
             pay = {p["kind"]: p["id"] for p in r["payments"] if p["kind"] != "extra"}
             extra_id = [p["id"] for p in r["payments"] if p["kind"] == "extra"][0]
             r = c.post(f"/api/bookings/{num}/payments", json={"label": "Added by mistake", "amount_cents": 1000},
@@ -498,6 +506,84 @@ def main():
                   and c.delete("/api/videos/revisions/cleanup", headers=C).status_code == 403
                   and c.put("/api/videos/revisions/1/permanent?permanent=true", headers=C).status_code == 403,
                   "clients can't rename people or touch video revisions")
+
+            print("kevin + payment plans")
+            people = c.get("/api/booking-photographers", headers=A).json()
+            check([x["key"] for x in people] == ["geeth", "kevin"] and people[1]["rates"] == {"event-photo": 7000},
+                  "photographers and their rates")
+            check(c.get("/api/booking-photographers", headers=C).status_code == 403, "photographers are admin-only")
+            kev = {**body, "client_user_id": client_id, "client": None, "hours": 3, "photographer": "kevin"}
+            pv = c.post("/api/bookings/preview", json=kev, headers=A).json()
+            md = pv["contract_markdown"]
+            check(pv["amounts"]["total_fee"] == 21000 and [x["percent"] for x in pv["schedule"]] == [10, 40, 50]
+                  and "**Photographer:** Kevin Gunnampalli" in md and "kevin@reactiveshots.com" in md
+                  and "(3 hours at $70/hr)" in md and "$42.50 per 30 minutes" in md
+                  and "Coverage will not continue past 12:00 AM" in md, "Kevin's agreement, rate and under-18 overtime")
+            check(c.post("/api/bookings/preview", json={**kev, "end_time": "00:30"}, headers=A).status_code == 400,
+                  "Kevin can't be booked past midnight")
+            check("Coverage will not continue" not in c.post("/api/bookings/preview", json=body, headers=A).json()["contract_markdown"],
+                  "the midnight cap is only on Kevin's agreements")
+            check("also signs this Agreement for Reactive Shots Studios" in md, "Geeth co-signs while Kevin is under 18")
+            adult = c.post("/api/bookings/preview", json={**kev, "event_date": "2027-05-27", "end_time": "00:30"}, headers=A)
+            check(adult.status_code == 200 and "Coverage will not continue" not in adult.json()["contract_markdown"]
+                  and "also signs" not in adult.json()["contract_markdown"], "from his 18th birthday the under-18 terms drop")
+            check(c.post("/api/bookings/preview", json={**kev, "photographer": "someone"}, headers=A).status_code == 400,
+                  "unknown photographer refused")
+            pv = c.post("/api/bookings/preview", json={**kev, "payment_plan": "full"}, headers=A).json()
+            check(pv["schedule"] == [{"kind": "retainer", "label": "Payment in full", "percent": 100, "amount_cents": 21000}]
+                  and "**Payment in Full (100%):** The full Total Fee ($210.00) is due upon signing" in pv["contract_markdown"]
+                  and "Late Payment" not in pv["contract_markdown"]
+                  and "10% of the Total Fee is non-refundable" in pv["contract_markdown"], "paid-in-full agreement")
+            for bad in ([0, 50, 50], [30, 30, 30], None):
+                r = c.post("/api/bookings/preview", json={**kev, "payment_plan": "custom", "payment_split": bad}, headers=A)
+                check(r.status_code == 400, f"custom split {bad} refused")
+            pv = c.post("/api/bookings/preview", json={**kev, "payment_plan": "custom", "payment_split": [30, 30, 40]},
+                        headers=A).json()
+            check([x["amount_cents"] for x in pv["schedule"]] == [6300, 6300, 8400], "custom 30/30/40")
+
+            kb = c.post("/api/bookings", json={**kev, "payment_plan": "half"}, headers=A).json()
+            knum = kb["number"]
+            check([(p["kind"], p["percent"]) for p in kb["payments"]] == [("retainer", 50), ("final", 50)]
+                  and kb["photographer"]["name"] == "Kevin Gunnampalli" and kb["package"]["overtime_rate_cents"] == 8500,
+                  "half and half has no event-day line")
+            kb = c.patch(f"/api/bookings/{knum}", json={"payment_plan": "full"}, headers=A).json()
+            check([(p["label"], p["amount_cents"]) for p in kb["payments"]] == [("Payment in full", 21000)],
+                  "switching plans rebuilds the schedule")
+            rendered.clear()
+            kb = c.post(f"/api/bookings/{knum}/send", headers=A).json()
+            inv_k = emails("booking-invite")
+            check(inv_k and inv_k[0]["retainerPercent"] == 100 and inv_k[0]["retainer"] == "$210.00", "invite asks for it all")
+            kc = c.get(f"/api/me/bookings/{knum}", headers=C).json()
+            c.post(f"/api/me/bookings/{knum}/sign", headers=C,
+                   json={"full_name": "Test Client", "consent": True, "contract_hash": kc["contract"]["hash"]})
+            kc = c.get(f"/api/me/bookings/{knum}", headers=C).json()
+            check(kc["payment_instructions"]["memo"] == f"{knum} payment", "memo says payment")
+            line = c.get(f"/api/bookings/{knum}", headers=A).json()["payments"][0]
+            r = c.patch(f"/api/bookings/{knum}", json={"payment_plan": "standard"}, headers=A)
+            check(r.status_code == 409, "plan is locked once signed")
+            kb = c.post(f"/api/bookings/{knum}/payments/{line['id']}/receive",
+                        json={"amount_cents": 21000, "method": "zelle"}, headers=A).json()
+            check(kb["status"] == "booked", f"paid up before the event is booked, not paid ({kb['status']})")
+            kb = c.post(f"/api/bookings/{knum}/album", json={"create": True}, headers=A).json()
+            check(kb["album"] and not kb["album"]["locked"], "a prepaid gallery isn't locked")
+            rendered.clear()
+            kb = c.post(f"/api/bookings/{knum}/delivered", headers=A).json()
+            check(kb["status"] == "paid" and not emails("gallery-delivered") and len(emails("gallery-unlocked")) == 1,
+                  "delivering a prepaid booking sends the gallery-ready email")
+            with session_scope() as s:
+                kdata = invoice_data(s, s.query(Booking).filter_by(number=knum).first())
+            check(kdata["photographer"] == "kevin" and kdata["lines"][0]["rate_cents"] == 7000
+                  and kdata["balance_cents"] == 0, "Kevin's invoice")
+            pdf = c.get(f"/api/bookings/{knum}/contract.pdf", headers=A)
+            check(pdf.status_code == 200 and pdf.content[:4] == b"%PDF", "Kevin's signed contract PDF")
+
+            hb = c.post("/api/bookings", json={**kev, "payment_plan": "half"}, headers=A).json()
+            ret = [p for p in hb["payments"] if p["kind"] == "retainer"][0]
+            c.post(f"/api/bookings/{hb['number']}/payments/{ret['id']}/receive",
+                   json={"amount_cents": 1000, "method": "cash"}, headers=A)
+            r = c.patch(f"/api/bookings/{hb['number']}", json={"payment_plan": "custom", "payment_split": [50, 50, 0]},
+                        headers=A).json()
+            check([p["kind"] for p in r["payments"]] == ["retainer", "event_day"], "custom plan swaps final for event day")
 
             print("cancel")
             r = c.post("/api/bookings", json={**body, "client_user_id": client_id, "client": None,

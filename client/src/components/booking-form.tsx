@@ -8,7 +8,15 @@ import { toast } from "sonner"
 import { ArrowLeft, Check, FileText, Loader2, Search, Send, UserPlus, Users, X } from "lucide-react"
 import { apiFetch, bookingsApi } from "@/lib/api"
 import { EVENT_TYPES, money } from "@/lib/bookings"
-import type { Booking, BookingInput, BookingPackage, BookingPreview, User } from "@/lib/types"
+import type {
+  Booking,
+  BookingInput,
+  BookingPackage,
+  BookingPhotographer,
+  BookingPreview,
+  PaymentPlan,
+  User,
+} from "@/lib/types"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Switch } from "@/components/ui/switch"
@@ -46,6 +54,118 @@ function Section({ title, children }: { title: string; children: React.ReactNode
       </div>
       {children}
     </section>
+  )
+}
+
+const PLAN_SPLIT: Record<Exclude<PaymentPlan, "custom">, number[]> = {
+  standard: [10, 40, 50],
+  full: [100, 0, 0],
+  half: [50, 0, 50],
+}
+const SHORT_LABEL: Record<string, string> = { retainer: "Retainer", event_day: "Event day", final: "Final" }
+const WHEN: Record<string, string> = { retainer: "On signing", event_day: "After coverage", final: "On delivery" }
+
+const PLANS: { key: PaymentPlan; label: string; hint: string }[] = [
+  { key: "standard", label: "10 / 40 / 50", hint: "10% on signing, 40% after the event, 50% when the gallery is delivered." },
+  { key: "full", label: "Paid in full", hint: "The whole fee on signing. The gallery is delivered without watermarks." },
+  { key: "half", label: "50 / 50", hint: "Half on signing, half when the gallery is delivered." },
+  { key: "custom", label: "Custom", hint: "Set your own split. It has to add up to 100%, with something due on signing." },
+]
+
+// until the first preview lands, the plan's lines show without amounts
+function scheduleRowsFor(shown: BookingPreview | null, plan: PaymentPlan, split: string[]) {
+  const percents = plan === "custom" ? split.map((x) => Number(x) || 0) : PLAN_SPLIT[plan]
+  const lines: { kind: string; percent: number; amount_cents?: number }[] =
+    shown?.schedule ??
+    ["retainer", "event_day", "final"].map((kind, i) => ({ kind, percent: percents[i] })).filter((x) => x.percent > 0)
+  return lines.map((line) => ({
+    label: line.percent === 100 ? "Paid in full · 100%" : `${SHORT_LABEL[line.kind]} · ${line.percent}%`,
+    v: line.amount_cents,
+    when: WHEN[line.kind],
+  }))
+}
+
+function ChoiceChip({
+  active,
+  disabled,
+  onClick,
+  children,
+}: {
+  active: boolean
+  disabled?: boolean
+  onClick: () => void
+  children: React.ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      aria-pressed={active}
+      className={cn(
+        "h-8 border px-3 text-[12px] transition-colors disabled:pointer-events-none disabled:opacity-50",
+        active
+          ? "border-brand bg-brand/10 text-brand"
+          : "border-border-default text-text-secondary hover:border-border-strong hover:text-text-primary",
+      )}
+    >
+      {children}
+    </button>
+  )
+}
+
+function PaymentPlanSection({
+  plan,
+  onPlan,
+  split,
+  onSplit,
+  locked,
+}: {
+  plan: PaymentPlan
+  onPlan: (plan: PaymentPlan) => void
+  split: string[]
+  onSplit: (split: string[]) => void
+  locked: boolean
+}) {
+  const nums = split.map((x) => Number(x) || 0)
+  const total = nums.reduce((a, x) => a + x, 0)
+  const problem = total !== 100 ? `Adds up to ${total}%, needs 100%.` : nums[0] <= 0 ? "Something has to be due on signing." : null
+  return (
+    <Section title="Payment plan">
+      <div className="flex flex-wrap gap-1.5">
+        {PLANS.map((x) => (
+          <ChoiceChip key={x.key} active={plan === x.key} disabled={locked} onClick={() => onPlan(x.key)}>
+            {x.label}
+          </ChoiceChip>
+        ))}
+      </div>
+      <p className={hint}>{PLANS.find((x) => x.key === plan)?.hint}</p>
+      {plan === "custom" && (
+        <div className="grid grid-cols-3 gap-3 sm:max-w-md">
+          {["On signing", "After the event", "On delivery"].map((label, i) => (
+            <Field key={label} label={label}>
+              <div className="relative">
+                <Input
+                  type="number"
+                  min={0}
+                  max={100}
+                  inputMode="numeric"
+                  value={split[i]}
+                  disabled={locked}
+                  onChange={(e) => onSplit(split.map((v, j) => (j === i ? e.target.value : v)))}
+                  aria-invalid={!!problem}
+                  className={cn(field, "pr-7 tabular-nums")}
+                />
+                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-text-faint">
+                  %
+                </span>
+              </div>
+            </Field>
+          ))}
+          {problem && <p className="col-span-3 text-[12px] text-destructive">{problem}</p>}
+        </div>
+      )}
+    </Section>
   )
 }
 
@@ -109,6 +229,12 @@ export function BookingForm({ initial }: { initial?: Booking }) {
   const [fee, setFee] = useState(initial?.package.fee_overridden ? toDollars(initial.money.total_fee) : "")
   const [video, setVideo] = useState(initial?.package.includes_video ?? false)
   const [privatePhotos, setPrivatePhotos] = useState(initial?.private_photos ?? false)
+  const [photographers, setPhotographers] = useState<BookingPhotographer[]>([])
+  const [shooter, setShooter] = useState(initial?.photographer?.key ?? "geeth")
+  const [plan, setPlan] = useState<PaymentPlan>(initial?.payment_plan ?? "standard")
+  const [split, setSplit] = useState<string[]>(
+    initial?.payment_plan === "custom" && initial.payment_split ? initial.payment_split.map(String) : ["25", "25", "50"],
+  )
   const [revisions, setRevisions] = useState(initial ? String(initial.package.revisions) : "1")
   // only shown (and sent) for flat packages; hourly ones bill overtime at their own rate
   const [overtimeRate, setOvertimeRate] = useState(toDollars(initial?.package.hourly_rate_cents))
@@ -130,6 +256,10 @@ export function BookingForm({ initial }: { initial?: Booking }) {
       .packages()
       .then(setPackages)
       .catch(() => setPackages([]))
+    bookingsApi
+      .photographers()
+      .then(setPhotographers)
+      .catch(() => setPhotographers([]))
     apiFetch<(User & { parent_user_id?: number | null })[]>("/users/")
       .then((us) => setClients(us.filter((u) => u.role === "client" && !u.parent_user_id)))
       .catch(() => setClients([]))
@@ -141,7 +271,9 @@ export function BookingForm({ initial }: { initial?: Booking }) {
   const minHours = pkg?.min_hours ?? 0
   const hours = hoursInput ?? (hourly && minHours ? String(minHours) : "")
   const hoursNum = Number(hours)
-  const autoFee = pkg ? (hourly ? pkg.rate_cents * (hoursNum || minHours) : pkg.rate_cents) : 0
+  // Kevin and anyone else with their own rate override the package's
+  const rateOf = (p: BookingPackage) => photographers.find((x) => x.key === shooter)?.rates?.[p.key] ?? p.rate_cents
+  const autoFee = pkg ? (hourly ? rateOf(pkg) * (hoursNum || minHours) : rateOf(pkg)) : 0
 
   const selectedClient =
     clients.find((c) => c.id === clientId) ??
@@ -166,7 +298,10 @@ export function BookingForm({ initial }: { initial?: Booking }) {
       details_for_client: details.trim(),
       notes_internal: notes.trim(),
       private_photos: privatePhotos,
+      photographer: shooter,
+      payment_plan: plan,
     }
+    if (plan === "custom") b.payment_split = split.map((x) => Number(x) || 0)
     // the API parses this as a date, so a half-filled form leaves it out
     if (date) b.event_date = date
     if (clientMode === "new") b.client = { full_name: newName.trim(), email: newEmail.trim() }
@@ -186,6 +321,9 @@ export function BookingForm({ initial }: { initial?: Booking }) {
     return b
   }, [
     privatePhotos,
+    shooter,
+    plan,
+    split,
     phone,
     eventType,
     date,
@@ -288,6 +426,7 @@ export function BookingForm({ initial }: { initial?: Booking }) {
     !initial || initial.status === "draft" ? "Save & send" : initial.status === "sent" ? "Save & resend" : null
   const shown = locked && initial ? signedPreview(initial) : preview
   const amounts = shown?.amounts
+  const scheduleRows = scheduleRowsFor(shown, plan, split)
 
   return (
     <div className="space-y-10">
@@ -505,6 +644,17 @@ export function BookingForm({ initial }: { initial?: Booking }) {
           </Section>
 
           <Section title="Package & fee">
+            {photographers.length > 1 && (
+              <Field label="Photographer" group>
+                <div className="flex flex-wrap gap-1.5">
+                  {photographers.map((x) => (
+                    <ChoiceChip key={x.key} active={shooter === x.key} disabled={locked} onClick={() => setShooter(x.key)}>
+                      {x.name}
+                    </ChoiceChip>
+                  ))}
+                </div>
+              </Field>
+            )}
             {packages == null ? (
               <Skeleton className="h-10 w-full" />
             ) : (
@@ -526,7 +676,7 @@ export function BookingForm({ initial }: { initial?: Booking }) {
                           <NativeSelectOption key={p.key} value={p.key}>
                             {p.key === "custom"
                               ? "Custom — set the fee"
-                              : `${p.name} · ${money(p.rate_cents).replace(/\.00$/, "")}${p.pricing === "hourly" ? "/hr" : ""}`}
+                              : `${p.name} · ${money(rateOf(p)).replace(/\.00$/, "")}${p.pricing === "hourly" ? "/hr" : ""}`}
                           </NativeSelectOption>
                         ))}
                       </NativeSelectOptGroup>
@@ -567,7 +717,7 @@ export function BookingForm({ initial }: { initial?: Booking }) {
                 {pkg.includes_video || (custom && video) ? "Photo + video" : "Photos only"} ·{" "}
                 {custom ? Number(revisions) || 0 : pkg.revisions} revision{" "}
                 {(custom ? Number(revisions) : pkg.revisions) === 1 ? "round" : "rounds"}
-                {hourly && ` · ${money(pkg.rate_cents)}/hr, ${minHours} hr minimum`}
+                {hourly && ` · ${money(rateOf(pkg))}/hr, ${minHours} hr minimum`}
               </p>
             )}
 
@@ -653,6 +803,8 @@ export function BookingForm({ initial }: { initial?: Booking }) {
             )}
           </Section>
 
+          <PaymentPlanSection plan={plan} onPlan={setPlan} split={split} onSplit={setSplit} locked={!!locked} />
+
           <Section title="Notes">
             <Field
               label="Details for the client"
@@ -696,12 +848,13 @@ export function BookingForm({ initial }: { initial?: Booking }) {
               <span className={micro}>Payment schedule</span>
               {previewing && <Loader2 className="size-3.5 animate-spin text-text-faint" />}
             </div>
-            <div className="grid grid-cols-3 divide-x divide-border-subtle border-b border-border-subtle">
-              {[
-                { label: "Retainer · 10%", v: amounts?.retainer, when: "On signing" },
-                { label: "Event day · 40%", v: amounts?.event_day, when: "After coverage" },
-                { label: "Final · 50%", v: amounts?.final, when: "On delivery" },
-              ].map((x) => (
+            <div
+              className={cn(
+                "grid divide-x divide-border-subtle border-b border-border-subtle",
+                ["grid-cols-1", "grid-cols-2", "grid-cols-3"][Math.max(0, scheduleRows.length - 1)],
+              )}
+            >
+              {scheduleRows.map((x) => (
                 <div key={x.label} className="px-4 py-4 sm:px-5">
                   <p className="text-[9px] font-medium uppercase tracking-[0.2em] text-text-muted sm:text-[10px]">
                     {x.label}
@@ -764,6 +917,9 @@ function lockedBody(b: BookingInput): Partial<BookingInput> {
 function signedPreview(b: Booking): BookingPreview {
   const pay = (k: string) => b.payments.find((p) => p.kind === k)?.amount_cents ?? 0
   return {
+    schedule: b.payments
+      .filter((p) => p.kind !== "extra")
+      .map((p) => ({ kind: p.kind, label: p.label, percent: p.percent ?? 0, amount_cents: p.amount_cents })),
     amounts: {
       total_fee: b.money.total_fee,
       total_due: b.money.total_fee,

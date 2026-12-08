@@ -5,7 +5,7 @@ import os
 import re
 import secrets
 from datetime import date, datetime, timezone
-from typing import Optional, Union
+from typing import List, Optional, Union
 from uuid import uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Request
@@ -29,7 +29,8 @@ from services.booking_service import (
     METHODS,
     PACKAGES_BY_KEY,
     PAYMENT_METHODS,
-    SCHEDULE,
+    PAYMENT_PLANS,
+    PHOTOGRAPHERS,
     ZELLE,
     ZELLE_PHONE,
     contract_fields,
@@ -40,10 +41,17 @@ from services.booking_service import (
     local_date,
     local_noon,
     long_date,
+    is_minor,
+    is_standard_plan,
     overtime_rate,
+    package_rate,
+    photographer,
+    plan_split,
     render_contract,
     template_version,
     schedule_amounts,
+    schedule_lines,
+    valid_split,
     today_local,
 )
 from utils.utils import slugify
@@ -57,6 +65,7 @@ CONTRACT_FIELDS = {
     "client_user_id", "client", "client_phone", "event_type", "event_date", "start_time",
     "end_time", "location", "package_key", "package_name", "hours", "total_fee_cents",
     "includes_video", "hourly_rate_cents", "revisions", "private_photos",
+    "photographer", "payment_plan", "payment_split",
 }
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
@@ -93,6 +102,9 @@ class BookingIn(BaseModel):
     hourly_rate_cents: Optional[int] = None
     revisions: Optional[int] = None
     private_photos: Optional[bool] = None
+    photographer: Optional[str] = None
+    payment_plan: Optional[str] = None  # standard | full | half | custom
+    payment_split: Optional[List[int]] = None  # custom only: retainer, event day, final percents
     details_for_client: Optional[str] = None
     notes_internal: Optional[str] = None
 
@@ -168,6 +180,10 @@ def _state(b: Booking, p: BookingPayment) -> str:
     return "upcoming"
 
 
+def _fully_paid(b: Booking) -> bool:
+    return bool(b.payments) and all(_paid(p) for p in b.payments)
+
+
 def _derive_status(b: Booking) -> str:
     if b.cancelled_at:
         return "cancelled"
@@ -176,7 +192,7 @@ def _derive_status(b: Booking) -> str:
     if not b.signed_at:
         return "sent"
     by_kind = {p.kind: p for p in b.payments if p.kind != "extra"}
-    if any(p.kind == "final" for p in b.payments) and all(_paid(p) for p in b.payments):
+    if b.delivered_at and _fully_paid(b):
         return "paid"
     if b.delivered_at:
         return "delivered"
@@ -228,17 +244,28 @@ def _next_payment(b: Booking) -> Optional[dict]:
 
 def _memo(b: Booking) -> str:
     nxt = _next_payment(b)
-    return f"{b.number} {MEMO_WORDS[nxt['kind']]}" if nxt else b.number
+    if not nxt:
+        return b.number
+    word = "payment" if nxt["label"] == "Payment in full" else MEMO_WORDS[nxt["kind"]]
+    return f"{b.number} {word}"
 
 
 def _sync_schedule(b: Booking):
-    amounts = schedule_amounts(b.total_fee_cents or 0)
+    lines = schedule_lines(b.payment_plan, b.payment_split)
+    amounts = schedule_amounts(b.total_fee_cents or 0, b.payment_plan, b.payment_split)
+    wanted = {kind for kind, _, _ in lines}
     existing = {p.kind: p for p in b.payments if p.kind != "extra"}
-    for kind, label, percent in SCHEDULE:
+    for kind, p in existing.items():
+        if kind not in wanted:
+            if p.received_cents:
+                raise HTTPException(status_code=409, detail=f"{p.label} already has money recorded. Undo it first.")
+            b.payments.remove(p)
+    for kind, label, percent in lines:
         p = existing.get(kind)
         if not p:
             p = BookingPayment(kind=kind, label=label, percent=percent, received_cents=0)
             b.payments.append(p)
+        p.label, p.percent = label, percent
         p.amount_cents = amounts[kind]
 
 
@@ -308,6 +335,32 @@ def _owner_ids(session, me: User) -> list:
 
 # ---- applying form fields ----
 
+def _apply_shooter_and_plan(b: Booking, data: dict):
+    if "photographer" in data:
+        if data["photographer"] not in PHOTOGRAPHERS:
+            raise HTTPException(status_code=400, detail="Pick who's shooting it.")
+        b.photographer = data["photographer"]
+    # a photographer under 18 wraps up by midnight
+    if is_minor(b.photographer, b.event_date) and b.end_time and b.end_time < "05:00":
+        raise HTTPException(status_code=400, detail=f"{photographer(b.photographer)['name']} can't be booked past midnight.")
+    if "payment_plan" in data:
+        plan = data["payment_plan"] or "standard"
+        if plan != "custom" and plan not in PAYMENT_PLANS:
+            raise HTTPException(status_code=400, detail="Pick a payment plan.")
+        b.payment_plan = plan
+    if b.payment_plan == "custom":
+        if "payment_split" in data:
+            b.payment_split = data["payment_split"]
+        if not valid_split(b.payment_split):
+            raise HTTPException(
+                status_code=400,
+                detail="A custom plan needs three whole percents that add up to 100, with some due on signing.",
+            )
+        b.payment_split = [int(x) for x in b.payment_split]
+    else:
+        b.payment_split = None
+
+
 def _apply(b: Booking, data: dict):
     for key in ("client_phone", "event_type", "event_date", "location", "details_for_client", "notes_internal"):
         if key in data:
@@ -342,6 +395,7 @@ def _apply(b: Booking, data: dict):
 
     if "private_photos" in data:
         b.private_photos = bool(data["private_photos"])
+    _apply_shooter_and_plan(b, data)
     if "hourly_rate_cents" in data:
         b.hourly_rate_cents = data["hourly_rate_cents"]
     if pkg["pricing"] == "hourly":
@@ -364,15 +418,20 @@ def _apply(b: Booking, data: dict):
     if not b.fee_overridden:
         if pkg["key"] == "custom":
             raise HTTPException(status_code=400, detail="Enter the fee for a custom package.")
-        b.total_fee_cents = (
-            int(round(pkg["rate_cents"] * b.hours)) if pkg["pricing"] == "hourly" else pkg["rate_cents"]
-        )
+        rate = package_rate(pkg, b.photographer)
+        b.total_fee_cents = int(round(rate * b.hours)) if pkg["pricing"] == "hourly" else rate
 
 
 def _render(session, b: Booking, agreement_on: Optional[date] = None, client=None) -> tuple:
     _, name, email = client or _client_of(session, b)
     fields = contract_fields(b, name, email, b.number, agreement_on or today_local())
-    return render_contract(fields, {"video": bool(b.includes_video), "private": bool(b.private_photos)})
+    flags = {
+        "video": bool(b.includes_video),
+        "private": bool(b.private_photos),
+        "standard": is_standard_plan(b.payment_plan, b.payment_split),
+        "minor": is_minor(b.photographer, b.event_date),
+    }
+    return render_contract(fields, flags)
 
 
 def _snapshot_contract(session, b: Booking):
@@ -462,10 +521,15 @@ def _booking_json(session, b: Booking, admin: bool) -> dict:
             "revisions": b.revisions,
             "hours": b.hours,
             "hourly_rate_cents": b.hourly_rate_cents,
-            "overtime_rate_cents": overtime_rate(b.package_key, b.includes_video, b.hourly_rate_cents),
+            "overtime_rate_cents": overtime_rate(b.package_key, b.includes_video, b.hourly_rate_cents, b.photographer),
             "fee_overridden": bool(b.fee_overridden),
         },
         "private_photos": bool(b.private_photos),
+        "photographer": {"key": b.photographer or "geeth", **{
+            k: v for k, v in photographer(b.photographer).items() if k != "rates"
+        }},
+        "payment_plan": b.payment_plan or "standard",
+        "payment_split": list(plan_split(b.payment_plan, b.payment_split)),
         "money": _money(b),
         "payments": [_payment_json(b, p) for p in _payments(b)],
         "next_payment": _next_payment(b),
@@ -499,6 +563,7 @@ def _summary_json(session, b: Booking) -> dict:
         "event_type": b.event_type,
         "event_date": b.event_date.isoformat() if b.event_date else None,
         "package_name": b.package_name,
+        "payment_plan": b.payment_plan or "standard",
         "total_due_cents": money["total_due"],
         "paid_cents": money["paid"],
         "next_payment": _next_payment(b),
@@ -602,6 +667,11 @@ def _has_held(session, album_id: int) -> bool:
 
 # ---- admin ----
 
+@router.get("/api/booking-photographers")
+def list_photographers(_admin=Depends(require_admin)):
+    return [{"key": key, **p} for key, p in PHOTOGRAPHERS.items()]
+
+
 @router.get("/api/booking-packages")
 def list_packages(_admin=Depends(require_admin)):
     return [dict(p) for p in BOOKING_PACKAGES]
@@ -653,7 +723,8 @@ def preview_booking(
     if existing:
         for col in ("client_phone", "event_type", "event_date", "start_time", "end_time", "location",
                     "package_key", "package_name", "hours", "includes_video", "revisions",
-                    "hourly_rate_cents", "total_fee_cents", "fee_overridden", "private_photos"):
+                    "hourly_rate_cents", "total_fee_cents", "fee_overridden", "private_photos",
+                    "photographer", "payment_plan", "payment_split"):
             setattr(b, col, getattr(existing, col))
     with session.no_autoflush:
         _apply(b, data)
@@ -665,9 +736,13 @@ def preview_booking(
         else:
             client = (None, "", "")
         _, markdown = _render(session, b, client=client)
-    amounts = schedule_amounts(b.total_fee_cents)
+    amounts = schedule_amounts(b.total_fee_cents, b.payment_plan, b.payment_split)
     return {
         "amounts": {"total_fee": b.total_fee_cents, "total_due": b.total_fee_cents, **amounts},
+        "schedule": [
+            {"kind": kind, "label": label, "percent": pct, "amount_cents": amounts[kind]}
+            for kind, label, pct in schedule_lines(b.payment_plan, b.payment_split)
+        ],
         "contract_markdown": markdown,
     }
 
@@ -755,7 +830,7 @@ def send_booking(number: str, _admin=Depends(require_admin), session: Session = 
     _, _, link = _client_link(session, b)
     session.commit()
 
-    amounts = schedule_amounts(b.total_fee_cents)
+    amounts = schedule_amounts(b.total_fee_cents, b.payment_plan, b.payment_split)
     sent = email_service.send_template(email, "booking-invite", {
         "fullName": name or "there",
         "link": link,
@@ -765,6 +840,7 @@ def send_booking(number: str, _admin=Depends(require_admin), session: Session = 
         "packageName": b.package_name,
         "totalDue": dollars(_money(b)["total_due"]),
         "retainer": dollars(amounts["retainer"]),
+        "retainerPercent": plan_split(b.payment_plan, b.payment_split)[0],
     })
     return {**_booking_json(session, b, admin=True), "email_sent": sent}
 
@@ -832,7 +908,7 @@ def receive_payment(
         received_at = local_noon(received_at)
     elif received_at.tzinfo:
         received_at = received_at.astimezone(timezone.utc).replace(tzinfo=None)
-    was = b.status
+    was_paid = _fully_paid(b)
     note = (body.note or "").strip() or None
     # a second partial payment adds to the first, and keeps its own receipt
     p.receipts = _receipts(p) + [
@@ -842,13 +918,14 @@ def receive_payment(
     p.received_at = received_at
     p.method = method
     p.note = note
-    status = _refresh_status(b)
+    _refresh_status(b)
 
     messages = []
     receipt = _receipt_message(session, b, p, body.amount_cents)
     if receipt:
         messages.append(receipt)
-    if status == "paid" and was != "paid":
+    # paid up after delivery opens the gallery; before delivery, delivering does it
+    if _fully_paid(b) and not was_paid and b.delivered_at:
         _schedule_unlock(session, b, background, notify=True)
     session.commit()
     if messages:
@@ -913,9 +990,10 @@ def remove_charge(
         raise HTTPException(status_code=404, detail="Payment not found")
     if p.kind != "extra" or p.received_at:
         raise HTTPException(status_code=409, detail="Only unpaid extra charges can be removed.")
-    was = b.status
+    was_paid = _fully_paid(b)
     b.payments.remove(p)
-    if _refresh_status(b) == "paid" and was != "paid":
+    _refresh_status(b)
+    if _fully_paid(b) and not was_paid and b.delivered_at:
         _schedule_unlock(session, b, background, notify=True)
     session.commit()
     return _booking_json(session, b, admin=True)
@@ -981,7 +1059,8 @@ def link_album(
         _share_gallery(session, b, album)
 
     convert = False
-    if b.status != "paid":
+    # nothing owed, nothing to hold back
+    if not _fully_paid(b):
         convert = proof_service.lock(session, album)
     b.updated_at = _now()
     session.commit()
@@ -1022,7 +1101,10 @@ def mark_delivered(
 
     nxt = _next_payment(b)
     message = None
-    if nxt and nxt["kind"] in ("final", "extra"):
+    # prepaid: the gallery goes straight out unwatermarked, with the gallery-ready email
+    if _fully_paid(b) and not b.unlocked_at:
+        _schedule_unlock(session, b, background, notify=True)
+    elif nxt and nxt["kind"] in ("final", "extra"):
         target = _client_link(session, b, f"/albums/{album.slug}")
         if target:
             email, name, link = target
@@ -1154,7 +1236,7 @@ def _invoice_lines(b: Booking) -> list:
         package = {
             "description": name,
             "qty": hours_text(b.hours),
-            "rate_cents": pkg["rate_cents"],
+            "rate_cents": package_rate(pkg, b.photographer),
             "amount_cents": fee,
         }
     else:
@@ -1206,6 +1288,7 @@ def _invoice(session, b: Booking) -> dict:
     return {
         "number": f"INV-{b.number}",
         "booking_number": b.number,
+        "photographer": b.photographer or "geeth",
         "issued": local_date(b.sent_at),
         "as_of": today_local(),
         "status": b.status,
@@ -1412,7 +1495,8 @@ def sign_booking(
         "retainer": dollars(retainer.amount_cents if retainer else 0),
         "zelle": ZELLE,
         "zellePhone": ZELLE_PHONE,
-        "memo": f"{b.number} retainer",
+        "memo": _memo(b),
+        "paidInFull": bool(retainer and retainer.percent == 100),
     }
     messages = []
     target = _client_link(session, b)
