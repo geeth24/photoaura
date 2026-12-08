@@ -21,16 +21,25 @@ CONSENT_TEXT = (
 PHOTOGRAPHERS = {
     "geeth": {"name": "Geeth Gunnampalli", "email": "geeth@reactiveshots.com", "phone": "+1 (972) 829-5173",
               "rates": {}},
-    # under 18: overtime only by mutual agreement, at a set rate, and never past midnight.
-    # set "minor" to False once he turns 18
+    # until he's 18: overtime only by mutual agreement, never past midnight, and Geeth co-signs
     "kevin": {"name": "Kevin Gunnampalli", "email": "kevin@reactiveshots.com", "phone": "+1 (214) 972-6158",
-              "rates": {"event-photo": 7000}, "overtime_cents": 8500, "minor": True},
+              "rates": {"event-photo": 7000}, "overtime_cents": 8500, "born": date(2009, 5, 27)},
 }
 DEFAULT_PHOTOGRAPHER = "geeth"
 
 
 def photographer(key: Optional[str]) -> dict:
     return PHOTOGRAPHERS.get(key or DEFAULT_PHOTOGRAPHER) or PHOTOGRAPHERS[DEFAULT_PHOTOGRAPHER]
+
+
+def is_minor(shooter: Optional[str], on: Optional[date]) -> bool:
+    """Whether the photographer is still under 18 on the event day (today if it isn't set)."""
+    born = photographer(shooter).get("born")
+    if not born:
+        return False
+    on = on or date.today()
+    eighteen = born.replace(year=born.year + 18)
+    return on < eighteen
 
 
 def package_rate(pkg: dict, shooter: Optional[str]) -> Optional[int]:
@@ -298,6 +307,7 @@ def contract_fields(b, client_name: str, client_email: str, number: str, agreeme
         "photographer_name": photographer(shooter)["name"],
         "photographer_email": photographer(shooter)["email"],
         "photographer_phone": photographer(shooter)["phone"],
+        "studio_owner": PHOTOGRAPHERS[DEFAULT_PHOTOGRAPHER]["name"],
         "hourly_rate": money(rate),
         "overtime_half_hour": money(rate // 2),
         "booking_number": number,

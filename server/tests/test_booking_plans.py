@@ -86,3 +86,11 @@ def test_kevins_contract_names_him_and_his_rate():
     assert "Coverage will not continue past 12:00 AM" in md
     assert "10% of the Total Fee is non-refundable" in md
     assert "{{" not in md
+
+
+def test_kevin_is_a_minor_until_his_18th_birthday():
+    from services.booking_service import is_minor
+
+    assert is_minor("kevin", date(2027, 5, 26))
+    assert not is_minor("kevin", date(2027, 5, 27))
+    assert not is_minor("geeth", date(2026, 12, 7))

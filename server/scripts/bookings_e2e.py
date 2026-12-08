@@ -523,6 +523,10 @@ def main():
                   "Kevin can't be booked past midnight")
             check("Coverage will not continue" not in c.post("/api/bookings/preview", json=body, headers=A).json()["contract_markdown"],
                   "the midnight cap is only on Kevin's agreements")
+            check("also signs this Agreement for Reactive Shots Studios" in md, "Geeth co-signs while Kevin is under 18")
+            adult = c.post("/api/bookings/preview", json={**kev, "event_date": "2027-05-27", "end_time": "00:30"}, headers=A)
+            check(adult.status_code == 200 and "Coverage will not continue" not in adult.json()["contract_markdown"]
+                  and "also signs" not in adult.json()["contract_markdown"], "from his 18th birthday the under-18 terms drop")
             check(c.post("/api/bookings/preview", json={**kev, "photographer": "someone"}, headers=A).status_code == 400,
                   "unknown photographer refused")
             pv = c.post("/api/bookings/preview", json={**kev, "payment_plan": "full"}, headers=A).json()

@@ -1,5 +1,5 @@
 <!--
-version: 2026-12-07
+version: 2026-12-07.2
 Master contract. {{field}} is filled per booking; {{#video}}…{{/video}} only shows on
 packages that include video, {{^video}}…{{/video}} only on photo-only ones.
 Markdown subset: "# " title, "## " headings, "- " bullets, "  - " sub-bullets, **bold**.
@@ -73,4 +73,4 @@ The Photographer is not responsible for missed or limited coverage caused by cir
 
 ## 8. Signatures
 
-By signing below, the Client acknowledges that they have read, understood, and agreed to all terms of this Agreement. Electronic signatures and electronically transmitted copies will be treated as originals.
+By signing below, the Client acknowledges that they have read, understood, and agreed to all terms of this Agreement. Electronic signatures and electronically transmitted copies will be treated as originals.{{#minor}} Because the Photographer is under 18, {{studio_owner}} also signs this Agreement for Reactive Shots Studios.{{/minor}}

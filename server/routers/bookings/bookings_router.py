@@ -41,6 +41,7 @@ from services.booking_service import (
     local_date,
     local_noon,
     long_date,
+    is_minor,
     is_standard_plan,
     overtime_rate,
     package_rate,
@@ -340,7 +341,7 @@ def _apply_shooter_and_plan(b: Booking, data: dict):
             raise HTTPException(status_code=400, detail="Pick who's shooting it.")
         b.photographer = data["photographer"]
     # a photographer under 18 wraps up by midnight
-    if photographer(b.photographer).get("minor") and b.end_time and b.end_time < "05:00":
+    if is_minor(b.photographer, b.event_date) and b.end_time and b.end_time < "05:00":
         raise HTTPException(status_code=400, detail=f"{photographer(b.photographer)['name']} can't be booked past midnight.")
     if "payment_plan" in data:
         plan = data["payment_plan"] or "standard"
@@ -428,7 +429,7 @@ def _render(session, b: Booking, agreement_on: Optional[date] = None, client=Non
         "video": bool(b.includes_video),
         "private": bool(b.private_photos),
         "standard": is_standard_plan(b.payment_plan, b.payment_split),
-        "minor": bool(photographer(b.photographer).get("minor")),
+        "minor": is_minor(b.photographer, b.event_date),
     }
     return render_contract(fields, flags)
 

@@ -6,7 +6,15 @@ import re
 from datetime import datetime
 from typing import Optional
 
-from services.booking_service import CONSENT_TEXT, local_date, long_date, photographer
+from services.booking_service import (
+    CONSENT_TEXT,
+    DEFAULT_PHOTOGRAPHER,
+    PHOTOGRAPHERS,
+    is_minor,
+    local_date,
+    long_date,
+    photographer,
+)
 from services.studio_pdf import BODY, BRAND, INK, LINE, MARGIN, MUTED, StudioDoc, inline, rule
 
 BULLET_GLYPH, BULLET_TEXT = 6.35, 12.7  # 0.25" glyph, 0.5" text, as in the document
@@ -111,41 +119,50 @@ def _utc(dt: Optional[datetime]) -> str:
     return dt.strftime("%Y-%m-%d %H:%M:%S UTC") if dt else "-"
 
 
+def _signature_cell(pdf: StudioDoc, x: float, top: float, width: float, label: str, signature: str, date: str, note: str):
+    pdf.set_xy(x, top)
+    pdf.set_font("Lato", "B", BODY)
+    pdf.cell(width, LINE, label)
+    pdf.set_xy(x, top + 7)
+    pdf.set_font("Lato", "I", 18)
+    pdf.cell(width, 9, signature or "")
+    pdf.set_draw_color(*INK)
+    pdf.set_line_width(0.25)
+    pdf.line(x, top + 17, x + width, top + 17)
+    pdf.set_xy(x, top + 19)
+    pdf.set_font("Lato", "B", BODY)
+    pdf.write(LINE, "Date: ")
+    pdf.set_font("Lato", "", BODY)
+    pdf.write(LINE, date or "")
+    pdf.set_xy(x, top + 25)
+    pdf.set_font("Lato", "", 8.5)
+    pdf.set_text_color(*MUTED)
+    pdf.cell(width, 4.5, note)
+    pdf.set_text_color(*INK)
+
+
 def _signatures(pdf: StudioDoc, booking, client_name: str):
-    if pdf.get_y() > pdf.h - MARGIN - 34:
+    signed, sent = bool(booking.signed_at), bool(booking.sent_at)
+    sent_on = long_date(local_date(booking.sent_at)) if sent else ""
+    cells = [
+        ("Photographer Signature:", photographer(booking.photographer)["name"] if sent else "", sent_on,
+         "Signed electronically" if sent else "Not yet sent"),
+        ("Client Signature:", booking.signed_name if signed else "",
+         long_date(local_date(booking.signed_at)) if signed else "",
+         "Signed electronically" if signed else "Awaiting signature"),
+    ]
+    # a photographer under 18 signs alongside the studio's owner
+    if is_minor(booking.photographer, booking.event_date):
+        cells.append(("For Reactive Shots Studios:", PHOTOGRAPHERS[DEFAULT_PHOTOGRAPHER]["name"] if sent else "",
+                      sent_on, "Signed electronically" if sent else "Not yet sent"))
+    rows = (len(cells) + 1) // 2
+    if pdf.get_y() > pdf.h - MARGIN - 34 * rows:
         pdf.add_page()
-    signed = bool(booking.signed_at)
     col_w = (pdf.w - 2 * MARGIN - 12) / 2
     top = pdf.get_y()
-    cols = [
-        ("Photographer Signature:", photographer(booking.photographer)["name"] if booking.sent_at else "",
-         long_date(local_date(booking.sent_at)) if booking.sent_at else ""),
-        ("Client Signature:", booking.signed_name if signed else "",
-         long_date(local_date(booking.signed_at)) if signed else ""),
-    ]
-    for i, (label, signature, date) in enumerate(cols):
-        x = MARGIN + i * (col_w + 12)
-        pdf.set_xy(x, top)
-        pdf.set_font("Lato", "B", BODY)
-        pdf.cell(col_w, LINE, label)
-        pdf.set_xy(x, top + 7)
-        pdf.set_font("Lato", "I", 18)
-        pdf.cell(col_w, 9, signature or "")
-        pdf.set_draw_color(*INK)
-        pdf.set_line_width(0.25)
-        pdf.line(x, top + 17, x + col_w, top + 17)
-        pdf.set_xy(x, top + 19)
-        pdf.set_font("Lato", "B", BODY)
-        pdf.write(LINE, "Date: ")
-        pdf.set_font("Lato", "", BODY)
-        pdf.write(LINE, date or "")
-        pdf.set_xy(x, top + 25)
-        pdf.set_font("Lato", "", 8.5)
-        pdf.set_text_color(*MUTED)
-        note = "Signed electronically" if signature else ("Awaiting signature" if i else "Not yet sent")
-        pdf.cell(col_w, 4.5, note)
-        pdf.set_text_color(*INK)
-    pdf.set_y(top + 33)
+    for i, cell in enumerate(cells):
+        _signature_cell(pdf, MARGIN + (i % 2) * (col_w + 12), top + (i // 2) * 36, col_w, *cell)
+    pdf.set_y(top + 36 * (rows - 1) + 33)
 
 
 def render_pdf(booking, markdown: str, client_name: str, client_email: str) -> bytes:
@@ -161,7 +178,7 @@ def render_pdf(booking, markdown: str, client_name: str, client_email: str) -> b
         elif kind == "heading":
             # every section sits between grey rules, like the original
             # the signatures section keeps its signature block on the same page
-            need = 80 if "Signatures" in text else 35
+            need = (115 if is_minor(booking.photographer, booking.event_date) else 80) if "Signatures" in text else 35
             if pdf.get_y() > pdf.h - MARGIN - need:
                 pdf.add_page()
             else:
