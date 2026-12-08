@@ -1,5 +1,5 @@
 <!--
-version: 2026-12-07.2
+version: 2026-12-07.3
 Master contract. {{field}} is filled per booking; {{#video}}…{{/video}} only shows on
 packages that include video, {{^video}}…{{/video}} only on photo-only ones.
 Markdown subset: "# " title, "## " headings, "- " bullets, "  - " sub-bullets, **bold**.
@@ -38,7 +38,7 @@ Reactive Shots Studios ("Photographer") agrees to provide professional {{^video}
 {{payment_terms}}
 - **Overtime:** The first 15 minutes past the contracted end time are complimentary. {{^minor}}If the Client asks the Photographer to stay longer, additional coverage is subject to Photographer availability, billed at ${{overtime_half_hour}} per 30 minutes, and {{overtime_when}}.{{/minor}}{{#minor}}Additional coverage requires the agreement of both the Client and the Photographer at the event, is billed at ${{overtime_half_hour}} per 30 minutes, and is {{overtime_when}}. Coverage will not continue past 12:00 AM.{{/minor}}
 
-**Accepted Payment Methods:** Zelle, cash, or check. Zelle: zelle@reactiveshots.com or (972) 829-5173. Please include your booking number ({{booking_number}}) in the Zelle memo.
+**Accepted Payment Methods:** Zelle, cash, or check. Zelle: {{zelle}}. Please include your booking number ({{booking_number}}) in the Zelle memo.
 
 ## 3. Rescheduling & Cancellation
 

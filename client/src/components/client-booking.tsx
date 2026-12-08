@@ -550,7 +550,7 @@ function NextPaymentCard({ b, next }: { b: Booking; next: NonNullable<NextPaymen
                 </p>
                 <div className="grid grid-cols-1 gap-2">
                   <CopyRow label="Send to" value={zelle} />
-                  <CopyRow label="Or phone" value={zellePhone} />
+                  {zellePhone && zellePhone !== zelle && <CopyRow label="Or phone" value={zellePhone} />}
                   <CopyRow label="Memo" value={memo} />
                 </div>
               </div>

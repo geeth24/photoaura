@@ -474,7 +474,8 @@ private fun NextPaymentCard(b: Booking, next: NextPayment, ctx: Context) {
                 Text("HOW TO PAY", style = type.label(10.sp, 2.5.sp), color = c.textMuted)
                 PayWay(Icons.Outlined.PhoneIphone, "Zelle", "— fastest", brand = true) {
                     EditorialCopyField("Send to", zelle, copied == "Send to", { copy("Send to", zelle) })
-                    EditorialCopyField("Or phone", zellePhone, copied == "Or phone", { copy("Or phone", zellePhone) })
+                    // a photographer with one Zelle handle sends it twice for older apps
+                    if (zellePhone != zelle) EditorialCopyField("Or phone", zellePhone, copied == "Or phone", { copy("Or phone", zellePhone) })
                     EditorialCopyField("Memo", memo, copied == "Memo", { copy("Memo", memo) })
                 }
                 PayWay(Icons.Outlined.Payments, "Cash", "— in person, at your session or event.")

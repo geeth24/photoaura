@@ -53,6 +53,9 @@ struct NextPaymentCard: View {
         return s
     }
 
+    private var zelle: String { booking.paymentInstructions?.zelle ?? BookingFormat.zelle }
+    private var zellePhone: String { booking.paymentInstructions?.zellePhone ?? BookingFormat.zellePhone }
+
     private var howToPay: some View {
         VStack(alignment: .leading, spacing: EditorialSpacing.medium) {
             Text("How to pay")
@@ -70,8 +73,11 @@ struct NextPaymentCard: View {
                     Text("\(Text("Zelle").foregroundStyle(EditorialColors.textPrimary)) — fastest")
                         .font(EditorialTypography.sans(size: EditorialTypography.Size.subtitle))
                         .foregroundStyle(EditorialColors.textMuted)
-                    EditorialCopyField("Send to", value: booking.paymentInstructions?.zelle ?? BookingFormat.zelle)
-                    EditorialCopyField("Or phone", value: booking.paymentInstructions?.zellePhone ?? BookingFormat.zellePhone)
+                    EditorialCopyField("Send to", value: zelle)
+                    // a photographer with one Zelle handle sends it twice for older apps
+                    if zellePhone != zelle {
+                        EditorialCopyField("Or phone", value: zellePhone)
+                    }
                     EditorialCopyField("Memo", value: booking.paymentInstructions?.memo ?? booking.number)
                 }
             }

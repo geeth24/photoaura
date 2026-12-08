@@ -31,8 +31,6 @@ from services.booking_service import (
     PAYMENT_METHODS,
     PAYMENT_PLANS,
     PHOTOGRAPHERS,
-    ZELLE,
-    ZELLE_PHONE,
     contract_fields,
     contract_hash,
     day,
@@ -52,6 +50,7 @@ from services.booking_service import (
     schedule_amounts,
     schedule_lines,
     valid_split,
+    zelle_handles,
     today_local,
 )
 from utils.utils import slugify
@@ -240,6 +239,24 @@ def _next_payment(b: Booking) -> Optional[dict]:
         amount = p.amount_cents - (p.received_cents or 0)
         label = p.label
     return {"kind": p.kind, "label": label, "amount_cents": amount, "due": bool(due)}
+
+
+def _payment_instructions(b: Booking) -> dict:
+    handles = zelle_handles(b.photographer)
+    return {
+        "zelle": handles[0],
+        # apps up to 2.5 put the studio's phone here when this is empty, so a
+        # single-handle photographer repeats theirs instead
+        "zelle_phone": handles[1] if len(handles) > 1 else handles[0],
+        "zelle_options": handles,
+        "memo": _memo(b),
+        "methods": PAYMENT_METHODS,
+    }
+
+
+def _zelle_props(b: Booking) -> dict:
+    handles = zelle_handles(b.photographer)
+    return {"zelle": handles[0], "zellePhone": handles[1] if len(handles) > 1 else None}
 
 
 def _memo(b: Booking) -> str:
@@ -551,7 +568,7 @@ def _booking_json(session, b: Booking, admin: bool) -> dict:
     else:
         if album and (b.delivered_at or b.unlocked_at):
             out["album"] = {"slug": album.slug, "name": album.name, "locked": bool(album.proof_locked)}
-        out["payment_instructions"] = {"zelle": ZELLE, "zelle_phone": ZELLE_PHONE, "memo": _memo(b), "methods": PAYMENT_METHODS}
+        out["payment_instructions"] = _payment_instructions(b)
     return out
 
 
@@ -1114,8 +1131,7 @@ def mark_delivered(
                 "bookingNumber": b.number,
                 "albumName": album.name,
                 "finalAmount": dollars(nxt["amount_cents"]),
-                "zelle": ZELLE,
-                "zellePhone": ZELLE_PHONE,
+                **_zelle_props(b),
                 "memo": _memo(b),
             }, None)
     session.commit()
@@ -1493,8 +1509,7 @@ def sign_booking(
         "bookingNumber": b.number,
         "eventDate": long_date(b.event_date),
         "retainer": dollars(retainer.amount_cents if retainer else 0),
-        "zelle": ZELLE,
-        "zellePhone": ZELLE_PHONE,
+        **_zelle_props(b),
         "memo": _memo(b),
         "paidInFull": bool(retainer and retainer.percent == 100),
     }
