@@ -1,8 +1,7 @@
-What's new in 2.5
+What's new in 2.6
 
-• Bookings — clients see their booking, payment schedule, Zelle details, stops with directions and a map, and can read and sign their agreement right in the app.
-• Invoices — every invoice with what's paid and what's left, plus the invoice and signed agreement as PDFs.
-• Gallery previews — galleries waiting on the final payment show watermarked previews with a banner; saving unlocks once it's paid.
-• Studio tools — a Bookings tab to send agreements, mark payments received, add overtime or charges and mark galleries delivered.
+• Albums — switch between Highlights, All and Moments views on an album.
+• Stay signed in — the app keeps you signed in instead of asking for a new link when your session runs out.
+• Paying by Zelle — your booking shows every way to Zelle the photographer, including by phone.
 
-Please try: signing an agreement, opening an invoice PDF, browsing a gallery preview, and on a studio account marking a payment received and adding overtime.
+Please try: opening an album and switching between Highlights, All and Moments; leaving the app for a day and coming back still signed in; and on a booking with a payment due, checking the Zelle details and copying them.
