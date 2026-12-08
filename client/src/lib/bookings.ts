@@ -47,6 +47,9 @@ export function fmtStamp(iso: string | null | undefined) {
   })
 }
 
+// what holds the date once it's signed: the retainer, or the whole fee on a paid-in-full plan
+export const holdWord = (plan?: string) => (plan === "full" ? "payment" : "retainer")
+
 export const STATUS_LABEL: Record<BookingStatus, string> = {
   draft: "Draft",
   sent: "Awaiting signature",

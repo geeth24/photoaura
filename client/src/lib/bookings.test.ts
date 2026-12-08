@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import { fmtDay, fmtStamp, fmtTime, money, moneyShort, parseDay } from "@/lib/bookings"
+import { fmtDay, fmtStamp, fmtTime, holdWord, money, moneyShort, parseDay } from "@/lib/bookings"
 
 vi.mock("@/lib/api", () => ({ bookingsApi: {} }))
 
@@ -64,5 +64,13 @@ describe("fmtStamp", () => {
 
   it("includes the year for a timestamp", () => {
     expect(fmtStamp("2026-08-28T17:04:00")).toContain("2026")
+  })
+})
+
+describe("holdWord", () => {
+  it("asks for the payment on a paid-in-full plan and the retainer otherwise", () => {
+    expect(holdWord("full")).toBe("payment")
+    expect(holdWord("standard")).toBe("retainer")
+    expect(holdWord(undefined)).toBe("retainer")
   })
 })

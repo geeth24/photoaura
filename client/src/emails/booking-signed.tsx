@@ -10,15 +10,17 @@ type Props = {
   zelle: string
   zellePhone?: string
   memo: string
+  // the whole fee is due now, so there's no separate retainer
+  paidInFull?: boolean
 }
 
 export const bookingSignedSubject = (bookingNumber: string) => `Your agreement is signed — ${bookingNumber}`
 
 // the signed PDF rides along as an attachment
-export default function BookingSignedEmail({ fullName, link, bookingNumber, eventDate, retainer, zelle, zellePhone, memo }: Props) {
+export default function BookingSignedEmail({ fullName, link, bookingNumber, eventDate, retainer, zelle, zellePhone, memo, paidInFull }: Props) {
   return (
     <EmailShell
-      preview={`Signed. Send the ${retainer} retainer to hold ${eventDate}.`}
+      preview={`Signed. Send the ${retainer} ${paidInFull ? "payment" : "retainer"} to hold ${eventDate}.`}
       art="booking-signed"
       artAlt="A signed agreement with a fountain pen across it"
     >
@@ -26,12 +28,12 @@ export default function BookingSignedEmail({ fullName, link, bookingNumber, even
       <Heading>One step left</Heading>
       <Lead>
         Hi {firstName(fullName)}, your agreement for {eventDate} is signed and a copy is attached to this email. Your
-        date is held as soon as the retainer arrives.
+        date is held as soon as the {paidInFull ? "payment" : "retainer"} arrives.
       </Lead>
 
       <DetailRows
         rows={[
-          ["Retainer due", retainer, true],
+          [paidInFull ? "Payment due" : "Retainer due", retainer, true],
           ["Zelle to", zellePhone ? `${zelle} or ${zellePhone}` : zelle],
           ["Memo", memo],
         ]}

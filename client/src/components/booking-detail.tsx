@@ -79,6 +79,13 @@ const brand =
   "flex h-10 items-center gap-2 bg-brand px-4 text-[11px] font-semibold uppercase tracking-[0.2em] text-surface transition-all hover:bg-text-primary hover:shadow-[0_0_40px_rgba(0,166,251,0.3)] disabled:pointer-events-none disabled:opacity-50"
 const ease = [0.22, 1, 0.36, 1] as const
 
+function planNote(plan?: string, split?: number[]) {
+  if (plan === "full") return "Paid in full on signing; anything added later is billed after the event."
+  const [r, e, f] = split ?? [10, 40, 50]
+  const parts = [`${r}% on signing`, e ? `${e}% after the event` : null, f ? `${f}% on delivery` : null].filter(Boolean)
+  return `${parts.join(", ")}; extras ride with the ${f ? "final" : "last"} payment.`
+}
+
 function Card({
   title,
   icon: Icon,
@@ -250,7 +257,7 @@ export function BookingDetail({ number }: { number: string }) {
           </Link>
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-[12px] font-medium tabular-nums tracking-wide text-text-muted">{b.number}</span>
-            <StatusChip status={b.status} />
+            <StatusChip status={b.status} plan={b.payment_plan} />
           </div>
           <h1 className="mt-3 font-heading text-[clamp(2.25rem,4vw,3.25rem)] leading-[0.95] tracking-tight text-text-primary">
             {b.client.full_name}
@@ -404,8 +411,7 @@ export function BookingDetail({ number }: { number: string }) {
               }
             />
             <p className="mt-4 text-[12px] text-text-muted">
-              Total due {money(b.money.total_due)}. Retainer, event-day and final are 10/40/50 of the fee; extras ride
-              with the final.
+              Total due {money(b.money.total_due)}. {planNote(b.payment_plan, b.payment_split)}
             </p>
           </Card>
 
@@ -496,13 +502,14 @@ export function BookingDetail({ number }: { number: string }) {
                 ["Date", fmtDay(b.event.date)],
                 ["Time", `${fmtTime(b.event.start_time)} – ${fmtTime(b.event.end_time)}`],
                 ["Location", <StopsList key="l" location={b.event.location} />],
+                ["Photographer", b.photographer?.name ?? "Geeth Gunnampalli"],
                 ["Package", `${b.package.name}${b.package.hours ? `, ${b.package.hours} hrs` : ""}`],
                 [
                   "Includes",
                   `${b.package.includes_video ? "Photos + video" : "Photos"} · ${b.package.revisions} revision ${b.package.revisions === 1 ? "round" : "rounds"}${b.package.overtime_rate_cents ? ` · overtime ${money(Math.floor(b.package.overtime_rate_cents / 2))}/30 min after 15 free` : ""}`,
                 ],
               ].map(([k, v]) => (
-                <div key={String(k)} className="grid grid-cols-[76px_minmax(0,1fr)] gap-3">
+                <div key={String(k)} className="grid grid-cols-[112px_minmax(0,1fr)] gap-3">
                   <dt className={micro}>{k}</dt>
                   <dd className="text-text-primary">{v}</dd>
                 </div>

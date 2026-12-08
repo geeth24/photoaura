@@ -6,7 +6,7 @@ import re
 from datetime import datetime
 from typing import Optional
 
-from services.booking_service import CONSENT_TEXT, PHOTOGRAPHER, local_date, long_date
+from services.booking_service import CONSENT_TEXT, local_date, long_date, photographer
 from services.studio_pdf import BODY, BRAND, INK, LINE, MARGIN, MUTED, StudioDoc, inline, rule
 
 BULLET_GLYPH, BULLET_TEXT = 6.35, 12.7  # 0.25" glyph, 0.5" text, as in the document
@@ -118,7 +118,7 @@ def _signatures(pdf: StudioDoc, booking, client_name: str):
     col_w = (pdf.w - 2 * MARGIN - 12) / 2
     top = pdf.get_y()
     cols = [
-        ("Photographer Signature:", PHOTOGRAPHER if booking.sent_at else "",
+        ("Photographer Signature:", photographer(booking.photographer)["name"] if booking.sent_at else "",
          long_date(local_date(booking.sent_at)) if booking.sent_at else ""),
         ("Client Signature:", booking.signed_name if signed else "",
          long_date(local_date(booking.signed_at)) if signed else ""),

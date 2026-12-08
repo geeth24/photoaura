@@ -11,6 +11,7 @@ type Props = {
   packageName: string
   totalDue: string
   retainer: string
+  retainerPercent?: number
 }
 
 export const bookingInviteSubject = () => "Your booking with Reactive Shots Studios: review and sign"
@@ -24,6 +25,7 @@ export default function BookingInviteEmail({
   packageName,
   totalDue,
   retainer,
+  retainerPercent = 10,
 }: Props) {
   return (
     <EmailShell
@@ -50,8 +52,16 @@ export default function BookingInviteEmail({
       <Button href={link}>Review &amp; sign</Button>
 
       <Paragraph>
-        Once it&apos;s signed, a <Strong>{retainer}</Strong> retainer (10%) holds your date. You can pay by Zelle, cash
-        or check. Your booking page has the details.
+        {retainerPercent === 100 ? (
+          <>
+            Once it&apos;s signed, the full <Strong>{retainer}</Strong> payment holds your date.
+          </>
+        ) : (
+          <>
+            Once it&apos;s signed, a <Strong>{retainer}</Strong> retainer ({retainerPercent}%) holds your date.
+          </>
+        )}{" "}
+        You can pay by Zelle, cash or check. Your booking page has the details.
       </Paragraph>
 
       <Hint>{SIGN_IN_HINT}</Hint>

@@ -7,6 +7,7 @@ import type {
   Booking,
   BookingInput,
   BookingPackage,
+  BookingPhotographer,
   BookingPreview,
   BookingSummary,
   MyBookingSummary,
@@ -549,6 +550,7 @@ const post = <T>(path: string, body?: unknown) =>
 
 export const bookingsApi = {
   packages: () => apiFetch<BookingPackage[]>("/booking-packages"),
+  photographers: () => apiFetch<BookingPhotographer[]>("/booking-photographers"),
   list: (status?: string) =>
     apiFetch<BookingSummary[]>(`/bookings${status ? `?status=${encodeURIComponent(status)}` : ""}`),
   get: (number: string) => apiFetch<Booking>(`/bookings/${number}`),

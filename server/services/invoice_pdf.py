@@ -5,7 +5,7 @@ from typing import Optional
 
 from fpdf.enums import MethodReturnValue
 
-from services.booking_service import PHOTOGRAPHER, ZELLE, clock, day, dollars, long_date
+from services.booking_service import DEFAULT_PHOTOGRAPHER, ZELLE, photographer, clock, day, dollars, long_date
 from services.studio_pdf import BODY_TOP, BRAND, INK, MARGIN, MUTED, RULE, StudioDoc, inline, rule
 
 STUDIO_NAME = "Reactive Shots Studios"
@@ -117,6 +117,14 @@ def _title(pdf: StudioDoc, inv: dict):
     pdf.set_y(top + 20)
 
 
+def _from_lines(key) -> list:
+    shooter = photographer(key)
+    if (key or DEFAULT_PHOTOGRAPHER) == DEFAULT_PHOTOGRAPHER:
+        return [shooter["name"], f"d/b/a {STUDIO_NAME}", STUDIO_EMAIL, STUDIO_PHONE, STUDIO_SITE]
+    # the studio is Geeth's d/b/a, so another photographer reads as shooting for it
+    return [shooter["name"], STUDIO_NAME, shooter["email"], shooter["phone"], STUDIO_SITE]
+
+
 def _parties(pdf: StudioDoc, inv: dict):
     gap = 8
     w = (_width(pdf) - 2 * gap) / 3
@@ -124,7 +132,7 @@ def _parties(pdf: StudioDoc, inv: dict):
     client, event = inv["client"], inv["event"]
     times = " – ".join(t for t in (clock(event["start_time"]), clock(event["end_time"])) if t)
     columns = [
-        ("From", [PHOTOGRAPHER, f"d/b/a {STUDIO_NAME}", STUDIO_EMAIL, STUDIO_PHONE, STUDIO_SITE]),
+        ("From", _from_lines(inv.get("photographer"))),
         ("Bill to", [client["name"], client["email"], client["phone"]]),
         ("Event", [event["type"], long_date(event["date"]), times, event["location"]]),
     ]

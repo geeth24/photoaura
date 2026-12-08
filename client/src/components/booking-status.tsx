@@ -1,5 +1,5 @@
 import { Check } from "lucide-react"
-import { CLIENT_STEPS, STATUS_LABEL, STEPS_DONE } from "@/lib/bookings"
+import { CLIENT_STEPS, STATUS_LABEL, STEPS_DONE, holdWord } from "@/lib/bookings"
 import type { BookingPayment, BookingStatus, InvoiceStatus } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
@@ -18,8 +18,9 @@ const TONE: Record<BookingStatus, string> = {
   cancelled: "border-destructive/40 text-destructive",
 }
 
-export function StatusChip({ status, className }: { status: BookingStatus; className?: string }) {
-  return <span className={cn(chip, TONE[status], className)}>{STATUS_LABEL[status]}</span>
+export function StatusChip({ status, plan, className }: { status: BookingStatus; plan?: string; className?: string }) {
+  const label = status === "signed" ? `Awaiting ${holdWord(plan)}` : STATUS_LABEL[status]
+  return <span className={cn(chip, TONE[status], className)}>{label}</span>
 }
 
 const PAYMENT_TONE: Record<BookingPayment["state"], string> = {
