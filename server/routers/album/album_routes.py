@@ -123,6 +123,21 @@ def _has_permission(session, user, album) -> bool:
     return session.query(UserAlbumPermission).filter_by(album_id=album.id, user_id=owner).first() is not None
 
 
+def _download_totals(session, album_id: int, hidden) -> dict:
+    """What Download all puts in the ZIP: every file except the hidden ones, whatever the viewer filters."""
+    rows = session.query(FileMetadata.id, FileMetadata.size, FileMetadata.content_type).filter_by(album_id=album_id).all()
+    return download_totals(rows, hidden)
+
+
+def download_totals(rows, hidden) -> dict:
+    kept = [r for r in rows if r.id not in hidden]
+    return {
+        "files": len(kept),
+        "videos": sum(1 for r in kept if (r.content_type or "").startswith("video/")),
+        "bytes": sum(r.size or 0 for r in kept),
+    }
+
+
 @router.get("/api/album/{album_slug}/")
 def get_album(
     album_slug: str,
@@ -153,8 +168,8 @@ def get_album(
         raise HTTPException(status_code=404, detail="No images found in the album")
 
     # photos the studio hid in the smart review stay out of clients' galleries
+    hidden = smart_gallery.hidden_photo_ids(session, album.id)
     if not admin:
-        hidden = smart_gallery.hidden_photo_ids(session, album.id)
         file_metadata = [m for m in file_metadata if m.id not in hidden]
     album_photos = create_album_photos_json(album_slug, file_metadata, album.proof_locked)
     highlights = moments = None
@@ -195,6 +210,7 @@ def get_album(
         "revision": latest_revision(session, album.id),
         "locked": bool(album.proof_locked),
         "booking_number": album_booking_number(session, album.id) if album.proof_locked else None,
+        "download": _download_totals(session, album.id, hidden),
         "highlights": highlights,
         "moments": moments,
         "smart_published": bool(album.smart_published),
