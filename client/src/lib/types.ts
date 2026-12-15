@@ -47,6 +47,8 @@ export type Album = {
   // proof mode: watermarked, downloads refused until the final payment
   locked?: boolean
   booking_number?: string | null
+  // what Download all packs: hidden photos left out
+  download?: { files: number; videos: number; bytes: number }
   // filenames the studio picked as the best of the shoot; clients only get them
   // once published, null otherwise
   highlights?: string[] | null

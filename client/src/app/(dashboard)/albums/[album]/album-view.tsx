@@ -517,12 +517,16 @@ export function AlbumView({
   const smartTab = isAdmin && !isEmpty && !!album.highlights?.length
   // the count used to call videos photos; say which is which
   const albumVideos = album.album_photos.filter(isVideo).length
-  const albumStills = Math.max(0, album.image_count - albumVideos)
+  const albumStills = Math.max(0, album.album_photos.length - albumVideos)
   const countLabel = albumVideos
     ? `${albumStills} ${albumStills === 1 ? "photo" : "photos"} · ${albumVideos} ${albumVideos === 1 ? "video" : "videos"}`
     : `${album.image_count} ${album.image_count === 1 ? "photo" : "photos"}`
-  const zipBytes = album.album_photos.reduce((sum, p) => sum + (p.file_metadata.size ?? 0), 0)
-  const zipNote = `One ZIP with every photo${albumVideos ? " and video" : ""}${zipBytes ? `, about ${fmtBytes(zipBytes)}` : ""}.`
+  // the server knows what Download all packs; older servers leave it out, so estimate from what's shown
+  const zip = album.download ?? {
+    videos: albumVideos,
+    bytes: album.album_photos.reduce((sum, p) => sum + (p.file_metadata.size ?? 0), 0),
+  }
+  const zipNote = `One ZIP with every photo${zip.videos ? " and video" : ""}${zip.bytes ? `, about ${fmtBytes(zip.bytes)}` : ""}.`
 
   const chipButton =
     "flex items-center gap-1.5 border px-2.5 py-1 text-[10px] font-medium uppercase tracking-[0.2em] transition-colors"
