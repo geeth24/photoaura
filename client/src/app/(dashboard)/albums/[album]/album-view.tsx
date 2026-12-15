@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { apiFetch, deletePhoto, getPreviewOriginals, getUploadStatus, type UploadStatus } from "@/lib/api"
 import { useAuth } from "@/context/auth-context"
 import { isVideo, type Album, type AlbumFace, type Photo } from "@/lib/types"
+import { fmtBytes } from "@/lib/format"
 import { Skeleton } from "@/components/ui/skeleton"
 import { UploadAlbumDialog } from "@/components/upload-album-dialog"
 import { AlbumFaces } from "@/components/album-faces"
@@ -514,7 +515,14 @@ export function AlbumView({
   const isEmpty = album.album_photos.length === 0
   const reels = !isAdmin && mediaTab === "photos" && !isEmpty && view!.scope !== "moments" ? album.reels ?? [] : []
   const smartTab = isAdmin && !isEmpty && !!album.highlights?.length
-  const countLabel = `${album.image_count} ${album.image_count === 1 ? "photo" : "photos"}`
+  // the count used to call videos photos; say which is which
+  const albumVideos = album.album_photos.filter(isVideo).length
+  const albumStills = Math.max(0, album.image_count - albumVideos)
+  const countLabel = albumVideos
+    ? `${albumStills} ${albumStills === 1 ? "photo" : "photos"} · ${albumVideos} ${albumVideos === 1 ? "video" : "videos"}`
+    : `${album.image_count} ${album.image_count === 1 ? "photo" : "photos"}`
+  const zipBytes = album.album_photos.reduce((sum, p) => sum + (p.file_metadata.size ?? 0), 0)
+  const zipNote = `One ZIP with every photo${albumVideos ? " and video" : ""}${zipBytes ? `, about ${fmtBytes(zipBytes)}` : ""}.`
 
   const chipButton =
     "flex items-center gap-1.5 border px-2.5 py-1 text-[10px] font-medium uppercase tracking-[0.2em] transition-colors"
@@ -691,6 +699,8 @@ export function AlbumView({
               {shareMenu}
             </div>
           )}
+
+          {!locked && !isEmpty && <p className="mt-2 text-[11px] text-text-faint">{zipNote}</p>}
 
           {/* phones can't get a zip into the camera roll — offer the share sheet */}
           {!locked && !isEmpty && !isPreview && <SaveToPhotos photos={album.album_photos} albumSlug={albumSlug} />}

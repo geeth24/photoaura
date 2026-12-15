@@ -37,7 +37,9 @@ export function SaveToPhotos({
   useEffect(() => {
     try {
       const probe = new File([new Blob(["x"])], "x.jpg", { type: "image/jpeg" })
-      setSupported(Boolean(navigator.canShare?.({ files: [probe] })))
+      // laptops can share files too, but "camera roll" only means something on a phone or tablet
+      const touch = window.matchMedia?.("(pointer: coarse)").matches ?? false
+      setSupported(touch && Boolean(navigator.canShare?.({ files: [probe] })))
     } catch {
       setSupported(false)
     }
