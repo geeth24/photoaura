@@ -21,9 +21,9 @@ jobs:
 
       - name: Build & Push
         run: |
-          docker build -t registry.rsft.co/photoaura-faces:latest -t registry.rsft.co/photoaura-faces:${GITHUB_SHA} ./face-service
-          docker push registry.rsft.co/photoaura-faces:latest
-          docker push registry.rsft.co/photoaura-faces:${GITHUB_SHA}
+          docker build -t registry.infra.radsoft.tech/photoaura-faces:latest -t registry.infra.radsoft.tech/photoaura-faces:${GITHUB_SHA} ./face-service
+          docker push registry.infra.radsoft.tech/photoaura-faces:latest
+          docker push registry.infra.radsoft.tech/photoaura-faces:${GITHUB_SHA}
 
       - name: Mint argocd repo token
         id: argocd-token
