@@ -1,6 +1,6 @@
 # Build the backend image and deploy via the centralized Rad-Soft/argocd repo.
 #
-# 1. Builds + pushes registry.rsft.co/photoaura:<sha>
+# 1. Builds + pushes registry.infra.radsoft.tech/photoaura:<sha>
 # 2. Bumps the image tag in Rad-Soft/argocd values/photoaura.yaml (cross-repo)
 # 3. ArgoCD reconciles and rolls out; the image entrypoint runs DB migrations
 #
@@ -27,9 +27,9 @@ jobs:
 
       - name: Build & Push
         run: |
-          docker build -t registry.rsft.co/photoaura:latest -t registry.rsft.co/photoaura:${GITHUB_SHA} .
-          docker push registry.rsft.co/photoaura:latest
-          docker push registry.rsft.co/photoaura:${GITHUB_SHA}
+          docker build -t registry.infra.radsoft.tech/photoaura:latest -t registry.infra.radsoft.tech/photoaura:${GITHUB_SHA} .
+          docker push registry.infra.radsoft.tech/photoaura:latest
+          docker push registry.infra.radsoft.tech/photoaura:${GITHUB_SHA}
 
       - name: Mint argocd repo token
         id: argocd-token
