@@ -4,8 +4,8 @@ from starlette.types import Message, Receive, Scope, Send
 
 
 class _JsonResponder(GZipResponder):
-    async def send_with_gzip(self, message: Message) -> None:
-        await super().send_with_gzip(message)
+    async def send_with_compression(self, message: Message) -> None:
+        await super().send_with_compression(message)
         if message["type"] == "http.response.start":
             ctype = Headers(raw=message["headers"]).get("content-type", "")
             if not ctype.startswith("application/json"):
