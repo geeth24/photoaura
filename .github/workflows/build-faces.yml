@@ -1,5 +1,5 @@
-# Build the InsightFace embedding service image and deploy via Rad-Soft/argocd.
-# Scoped to face-service/ — bumps values/photoaura-faces.yaml in the argocd repo.
+# Build the InsightFace embedding service image and deploy via Rad-Soft/shipcd-config.
+# Scoped to face-service/ — bumps values/photoaura-faces.yaml in the ShipCD config repo.
 
 name: Build & Deploy Faces
 
@@ -25,21 +25,30 @@ jobs:
           docker push registry.infra.radsoft.tech/photoaura-faces:latest
           docker push registry.infra.radsoft.tech/photoaura-faces:${GITHUB_SHA}
 
-      - name: Mint argocd repo token
+      - name: Mint ShipCD config repo token
         id: argocd-token
         uses: actions/create-github-app-token@v1
         with:
           app-id: ${{ secrets.RAD_SOFT_ARGOCD_APP_ID }}
           private-key: ${{ secrets.RAD_SOFT_ARGOCD_PRIVATE_KEY }}
           owner: Rad-Soft
-          repositories: argocd
+          repositories: shipcd-config
 
-      - name: Bump tag in argocd repo
+      - name: Bump tag in ShipCD config repo
         env:
           GITHUB_TOKEN: ${{ steps.argocd-token.outputs.token }}
         run: |
           WORKDIR=$(mktemp -d)
-          git clone https://x-access-token:${GITHUB_TOKEN}@github.com/Rad-Soft/argocd.git "$WORKDIR"
+          GIT_ASKPASS=$(mktemp)
+          export GIT_ASKPASS GIT_TERMINAL_PROMPT=0
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0=
+          trap 'rm -f "$GIT_ASKPASS"' EXIT
+          cat > "$GIT_ASKPASS" <<'SH'
+          #!/bin/sh
+          printf '%s\n' "$GITHUB_TOKEN"
+          SH
+          chmod 700 "$GIT_ASKPASS"
+          git clone https://x-access-token@github.com/Rad-Soft/shipcd-config.git "$WORKDIR"
           cd "$WORKDIR"
           SHORT_SHA=${GITHUB_SHA::7}
           sed -i "s|tag:.*# faces-tag|tag: ${GITHUB_SHA} # faces-tag|" values/photoaura-faces.yaml

@@ -1,8 +1,8 @@
-# Build the backend image and deploy via the centralized Rad-Soft/argocd repo.
+# Build the backend image and deploy via the centralized Rad-Soft/shipcd-config repo.
 #
 # 1. Builds + pushes registry.infra.radsoft.tech/photoaura:<sha>
-# 2. Bumps the image tag in Rad-Soft/argocd values/photoaura.yaml (cross-repo)
-# 3. ArgoCD reconciles and rolls out; the image entrypoint runs DB migrations
+# 2. Bumps the image tag in Rad-Soft/shipcd-config values/photoaura.yaml (cross-repo)
+# 3. ShipCD reconciles and rolls out; the image entrypoint runs DB migrations
 #
 # Repo secrets required: RAD_SOFT_ARGOCD_APP_ID, RAD_SOFT_ARGOCD_PRIVATE_KEY
 
@@ -31,21 +31,30 @@ jobs:
           docker push registry.infra.radsoft.tech/photoaura:latest
           docker push registry.infra.radsoft.tech/photoaura:${GITHUB_SHA}
 
-      - name: Mint argocd repo token
+      - name: Mint ShipCD config repo token
         id: argocd-token
         uses: actions/create-github-app-token@v1
         with:
           app-id: ${{ secrets.RAD_SOFT_ARGOCD_APP_ID }}
           private-key: ${{ secrets.RAD_SOFT_ARGOCD_PRIVATE_KEY }}
           owner: Rad-Soft
-          repositories: argocd
+          repositories: shipcd-config
 
-      - name: Bump tag in argocd repo
+      - name: Bump tag in ShipCD config repo
         env:
           GITHUB_TOKEN: ${{ steps.argocd-token.outputs.token }}
         run: |
           WORKDIR=$(mktemp -d)
-          git clone https://x-access-token:${GITHUB_TOKEN}@github.com/Rad-Soft/argocd.git "$WORKDIR"
+          GIT_ASKPASS=$(mktemp)
+          export GIT_ASKPASS GIT_TERMINAL_PROMPT=0
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0=
+          trap 'rm -f "$GIT_ASKPASS"' EXIT
+          cat > "$GIT_ASKPASS" <<'SH'
+          #!/bin/sh
+          printf '%s\n' "$GITHUB_TOKEN"
+          SH
+          chmod 700 "$GIT_ASKPASS"
+          git clone https://x-access-token@github.com/Rad-Soft/shipcd-config.git "$WORKDIR"
           cd "$WORKDIR"
           SHORT_SHA=${GITHUB_SHA::7}
           sed -i "s|tag:.*# backend-tag|tag: ${GITHUB_SHA} # backend-tag|" values/photoaura.yaml
