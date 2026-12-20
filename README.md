@@ -32,6 +32,7 @@ The brand site at `reactiveshots.com` shows the photographer's portfolio pulled 
 | Folder | What | Ships to |
 |---|---|---|
 | `server/` | FastAPI API: albums, uploads, faces, auth, clients | k3s via GitHub Actions + ArgoCD (`build-and-deploy.yml`) |
+| `engine/` | Rust highlight selection, imported by the Python API | Bundled in the backend image |
 | `face-service/` | InsightFace detection + 512-d embeddings on the GPU box | k3s (`build-faces.yml`) |
 | `client/` | Next.js admin + client portal, React Email templates in `src/emails/` | Vercel, aura.reactiveshots.com |
 | `marketing/` | Marketing site, privacy policy, account deletion, `/app` store redirect | Vercel, photoaura.app |
@@ -52,3 +53,9 @@ FastAPI · SQLAlchemy + Alembic · Postgres + pgvector · InsightFace · AWS S3 
 - **Android:** push to `main`; CI signs the bundle and uploads it to Play's internal track. Promote to production from the Play Console.
 
 That's the gist. PhotoAura is the studio engine; **Reactive Shots** is what clients see.
+
+## Smart gallery development
+
+Use Python 3.12 and Rust 1.94. From the repository root, activate a virtual environment and run `python -m pip install -r requirements-dev.txt`. This builds the local extension with maturin. After editing Rust, reinstall with `python -m pip install ./engine` and restart the Python process. Run `python -m pytest -q server/tests/test_smart_gallery.py` to check the picker.
+
+The Docker build compiles the extension in a separate stage. Only the wheel enters the Python image. The face service and database do not need a separate rollout.

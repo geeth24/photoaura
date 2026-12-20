@@ -1,3 +1,11 @@
+FROM rust:1.94-slim-bookworm AS engine
+WORKDIR /build
+RUN apt-get update && apt-get install -y --no-install-recommends python3-venv && \
+    python3 -m venv /tools && /tools/bin/pip install --no-cache-dir maturin==1.16.0
+COPY engine/Cargo.toml engine/Cargo.lock engine/pyproject.toml ./
+COPY engine/src ./src
+RUN /tools/bin/maturin build --release --locked -i /tools/bin/python --out /wheels
+
 FROM python:3.12-slim
 WORKDIR /app
 
@@ -8,6 +16,10 @@ RUN apt-get update -o Acquire::Check-Valid-Until=false && \
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
+
+COPY --from=engine /wheels/*.whl /tmp/
+RUN pip install --no-cache-dir --no-deps /tmp/photoaura_engine-*.whl && \
+    python -c "import photoaura_engine" && rm /tmp/photoaura_engine-*.whl
 
 COPY server /app/
 

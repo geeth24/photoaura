@@ -1,0 +1,13 @@
+[package]
+name = "photoaura-engine"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "photoaura_engine"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.28", features = ["abi3-py311"] }
+numpy = "0.28"

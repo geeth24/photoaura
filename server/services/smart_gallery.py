@@ -12,6 +12,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
+import photoaura_engine
 from sqlalchemy import func
 
 from db.base import session_scope
@@ -251,10 +252,16 @@ def pick_highlights(recs, cfg=CONFIG):
     """Greedy and diversity-aware: best combined score, with bonuses for an
     untouched stretch of the timeline, for people not yet shown and for the
     orientation the picks lack, and a similarity cap between picks."""
+    if not recs:
+        return []
     ok = [r for r in recs if r.is_best and not r.in_review and not r.hidden]
     removed = {r.id for r in recs if r.manual_highlight == "remove"}
     forced = [r for r in recs if r.manual_highlight == "add" and not r.hidden]
     pool = [r for r in ok if r.id not in removed]
+    portrait_share = sum(r.portrait for r in recs) / len(recs)
+    if len(forced) >= cfg.highlight_max or not pool:
+        # Orientation balancing never replaces a manual choice.
+        return forced
     target = min(target_size(len(recs), cfg), len({r.id for r in pool + forced}))
 
     ordered = sorted(recs, key=lambda r: (r.t, r.id))
@@ -266,47 +273,26 @@ def pick_highlights(recs, cfg=CONFIG):
         for p in r.persons:
             seen[p] = seen.get(p, 0) + 1
     wanted = {p for p, c in seen.items() if c >= cfg.person_min_photos}
-    portrait_share = sum(r.portrait for r in recs) / max(1, len(recs))
+    people = {person: i for i, person in enumerate(wanted)}
+    indices = {r.id: i for i, r in enumerate(recs)}
+    rows = [
+        (r.combined, r.portrait, chunk[r.id], [people[p] for p in r.persons if p in people])
+        for r in recs
+    ]
 
-    picked, chunks, shown = [], set(), set()
+    def exact_dot(i, j):
+        return float(np.dot(recs[i].clip, recs[j].clip))
 
-    def take(r):
-        picked.append(r)
-        chunks.add(chunk[r.id])
-        shown.update(r.persons & wanted)
-
-    def too_close(r):
-        return any(float(np.dot(r.clip, p.clip)) > cfg.pick_sim_cap for p in picked)
-
-    for r in forced:
-        if r not in picked:
-            take(r)
-
-    def value(r):
-        v = r.combined
-        if chunk[r.id] not in chunks:
-            v += cfg.bonus_time
-        v += min(cfg.bonus_person_cap, cfg.bonus_person * len((r.persons & wanted) - shown))
-        share = sum(p.portrait for p in picked) / max(1, len(picked))
-        want = portrait_share - share if r.portrait else (1 - portrait_share) - (1 - share)
-        return v + cfg.bonus_orientation * max(0.0, want)
-
-    while len(picked) < target:
-        left = [r for r in pool if r not in picked and not too_close(r)]
-        if not left:
-            break
-        take(max(left, key=value))
-
-    # people the greedy pass missed still get their best photo, up to the cap
-    while len(picked) < cfg.highlight_max:
-        missing = wanted - shown
-        if not missing:
-            break
-        left = [r for r in pool if r not in picked and r.persons & missing and not too_close(r)]
-        if not left:
-            break
-        take(max(left, key=lambda r: (len(r.persons & missing), r.combined)))
-
+    picks = photoaura_engine.pick_highlights(
+        np.stack([r.clip for r in recs], dtype=np.float32),
+        rows,
+        [indices[r.id] for r in pool],
+        [indices[r.id] for r in forced],
+        target,
+        cfg,
+        exact_dot,
+    )
+    picked = [recs[i] for i in picks]
     balance_orientation(picked, pool, forced, portrait_share, cfg)
     return picked
 

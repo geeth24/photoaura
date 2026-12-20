@@ -11,6 +11,7 @@ on:
     paths:
       - 'client/**'
       - 'server/**'
+      - 'engine/**'
       - 'face-service/**'
       - 'requirements*.txt'
       - 'ruff.toml'
@@ -22,6 +23,7 @@ on:
     paths:
       - 'client/**'
       - 'server/**'
+      - 'engine/**'
       - 'face-service/**'
       - 'requirements*.txt'
       - 'ruff.toml'
@@ -84,6 +86,12 @@ jobs:
           cache-dependency-path: |
             requirements.txt
             requirements-dev.txt
+
+      - name: Set up Rust for the highlight engine
+        if: contains(steps.areas.outputs.areas, 'python')
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.94.0
 
       - name: Install server tools
         if: contains(steps.areas.outputs.areas, 'python')
