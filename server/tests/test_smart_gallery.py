@@ -249,3 +249,18 @@ def test_highlights_reward_time_and_orientation_and_keep_manual_picks_over_cap()
     for rec in recs:
         rec.manual_highlight = "add"
     assert sg.pick_highlights(recs, cfg) == recs
+
+
+def test_full_manual_set_skips_vector_packing(monkeypatch):
+    cfg = sg.SmartConfig(highlight_max=2)
+    manual = [make_rec(i, manual_highlight="add") for i in (3, 1)]
+    other = make_rec(2, is_best=True)
+    monkeypatch.setattr(np, "stack", lambda *_a, **_kw: pytest.fail("unneeded vector packing"))
+    assert sg.pick_highlights([*manual, other], cfg) == manual
+
+
+def test_engine_rejects_column_major_vectors():
+    vectors = np.asfortranarray([[1, 0], [1, 0]], dtype=np.float32)
+    rows = [(1.0, False, 0, []), (0.5, False, 0, [])]
+    with pytest.raises(ValueError, match="row-major"):
+        sg.photoaura_engine.pick_highlights(vectors, rows, [0, 1], [], 2, sg.CONFIG, None)

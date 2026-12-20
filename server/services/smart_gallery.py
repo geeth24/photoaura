@@ -258,6 +258,10 @@ def pick_highlights(recs, cfg=CONFIG):
     removed = {r.id for r in recs if r.manual_highlight == "remove"}
     forced = [r for r in recs if r.manual_highlight == "add" and not r.hidden]
     pool = [r for r in ok if r.id not in removed]
+    portrait_share = sum(r.portrait for r in recs) / len(recs)
+    if len(forced) >= cfg.highlight_max or not pool:
+        # Orientation balancing never replaces a manual choice.
+        return forced
     target = min(target_size(len(recs), cfg), len({r.id for r in pool + forced}))
 
     ordered = sorted(recs, key=lambda r: (r.t, r.id))
@@ -269,8 +273,6 @@ def pick_highlights(recs, cfg=CONFIG):
         for p in r.persons:
             seen[p] = seen.get(p, 0) + 1
     wanted = {p for p, c in seen.items() if c >= cfg.person_min_photos}
-    portrait_share = sum(r.portrait for r in recs) / max(1, len(recs))
-
     people = {person: i for i, person in enumerate(wanted)}
     indices = {r.id: i for i, r in enumerate(recs)}
     rows = [

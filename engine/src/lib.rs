@@ -119,6 +119,9 @@ fn pick_highlights(
             "Invalid highlight indices or vector dimensions",
         ));
     }
+    if !clips.is_c_contiguous() {
+        return Err(PyValueError::new_err("Highlight vectors must be row-major"));
+    }
     let vectors = clips.as_slice()?.to_vec();
     let photos: Vec<_> = rows
         .into_iter()
@@ -147,6 +150,9 @@ fn pick_highlights(
                 break;
             };
             selected.take(next, &photos[next]);
+            if selected.picks.len() >= cfg.highlight_max && forced.len() == 0 {
+                break;
+            }
 
             // A rejected candidate stays too close for the rest of the greedy pass.
             let mut keep = 0;
