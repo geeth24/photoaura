@@ -126,7 +126,7 @@ function areasToRun(): string[] {
   const hit = new Set<string>();
   for (const f of r.stdout.split("\n").filter(Boolean)) {
     if (f.startsWith("client/")) hit.add("client");
-    if (f.startsWith("server/") || f.startsWith("face-service/") || /^requirements.*\.txt$/.test(f) || f === "ruff.toml" || f === ".jscpd.json") hit.add("python");
+    if (f.startsWith("server/") || f.startsWith("engine/") || f.startsWith("face-service/") || /^requirements.*\.txt$/.test(f) || f === "ruff.toml" || f === ".jscpd.json") hit.add("python");
     if (f.startsWith("ios/") || f === ".swiftlint.yml") hit.add("ios");
   }
   return ALL_AREAS.filter((a) => hit.has(a));

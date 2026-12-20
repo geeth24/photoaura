@@ -200,3 +200,52 @@ def test_carry_custom_labels_gives_each_moment_one_name():
         {"m1": "Ceremony", "m2": "Toasts"},
     )
     assert moments[0].label == "Ceremony"
+
+
+def test_highlight_overrides_take_precedence_over_scoring_and_similarity():
+    forced = make_rec(1, manual_highlight="add", review="blurry")
+    second = make_rec(2, manual_highlight="add")
+    hidden = make_rec(3, manual_highlight="add", review_override="hide")
+    removed = make_rec(4, is_best=True, manual_highlight="remove", clip=unit(0, 1))
+    duplicate = make_rec(5, is_best=True, combined=1)
+    other = make_rec(6, is_best=True, clip=unit(0, 1))
+    recs = [forced, second, hidden, removed, duplicate, other]
+    for rec in recs:
+        rec.clip = rec.clip[:2]
+    assert sg.pick_highlights(recs) == [forced, second, other]
+    assert sg.pick_highlights([]) == []
+
+
+def test_highlights_cover_missing_people_after_target_and_keep_tie_order():
+    cfg = sg.SmartConfig(highlight_min=1, highlight_max=2, person_min_photos=1)
+    first = make_rec(5, is_best=True, combined=1, clip=unit(1, 0, 0))
+    second = make_rec(2, is_best=True, combined=1, clip=unit(0, 1, 0))
+    third = make_rec(3, is_best=True, persons=frozenset(["guest"]), clip=unit(0, 0, 1))
+    assert sg.pick_highlights([first, second, third], cfg) == [first, third]
+
+
+def test_highlights_match_numpy_on_either_side_of_similarity_cutoff():
+    rng = np.random.default_rng(219)
+    for _ in range(64):
+        a, b = rng.normal(size=(2, 768))
+        a /= np.linalg.norm(a)
+        b -= (a @ b) * a
+        b /= np.linalg.norm(b)
+        x = a.astype(np.float32)
+        y = (0.9 * a + np.sqrt(0.19) * b).astype(np.float32)
+        first = make_rec(1, is_best=True, combined=1, clip=x)
+        second = make_rec(2, is_best=True, clip=y)
+        too_close = float(np.dot(y, x)) > sg.CONFIG.pick_sim_cap
+        assert sg.pick_highlights([first, second]) == ([first] if too_close else [first, second])
+
+
+def test_highlights_reward_time_and_orientation_and_keep_manual_picks_over_cap():
+    cfg = sg.SmartConfig(highlight_min=2, highlight_max=2, chunks_per_pick=1)
+    recs = [
+        make_rec(i, is_best=True, clip=clip, combined=score, portrait=i == 3)
+        for i, (clip, score) in enumerate(zip(np.eye(4, dtype=np.float32), [1, 0.9, 0.75, 0.74], strict=True))
+    ]
+    assert sg.pick_highlights(recs, cfg) == [recs[0], recs[3]]
+    for rec in recs:
+        rec.manual_highlight = "add"
+    assert sg.pick_highlights(recs, cfg) == recs

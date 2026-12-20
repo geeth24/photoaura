@@ -1,0 +1,11 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "photoaura-engine"
+requires-python = ">=3.11"
+dynamic = ["version"]
+
+[tool.maturin]
+locked = true

@@ -36,3 +36,5 @@ README.md
 # unit tests and their config stay out of the image
 server/tests
 server/pytest.ini
+
+engine/target/
