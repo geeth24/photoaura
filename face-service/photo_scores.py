@@ -17,8 +17,8 @@ _face_text = None
 _face_names = None
 
 
-def enabled():
-    return _session is not None
+def session():
+    return _session
 
 
 def load(providers=None):
