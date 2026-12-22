@@ -34,7 +34,7 @@ RUN python3 -c "from insightface.utils.storage import ensure_available; ensure_a
 COPY --from=clip-export /out/clip_visual.onnx /out/aesthetic.npz /out/face_text.npy /out/face_text.json /models/
 ENV CLIP_DIR=/models PHOTO_SCORES=1
 
-COPY app.py photo_scores.py /app/
+COPY app.py engine.py pipeline.py photo_scores.py /app/
 WORKDIR /app
 EXPOSE 8000
 CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
