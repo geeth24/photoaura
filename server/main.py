@@ -1,4 +1,5 @@
 from fastapi import FastAPI, Depends, HTTPException, status
+import asyncio
 from contextlib import asynccontextmanager
 import logging
 from starlette.middleware.cors import CORSMiddleware
@@ -29,6 +30,7 @@ from routers.app_config.app_config_router import router as app_config_router
 from routers.places.places_router import router as places_router
 from routers.bookings.bookings_router import router as bookings_router
 from routers.reels.reels_router import router as reels_router
+from services import reminder_jobs
 
 
 @asynccontextmanager
@@ -38,7 +40,9 @@ async def lifespan(app: FastAPI):
         warm_up()
     except Exception as e:
         logging.warning("warm-up skipped: %s", e)
+    reminding = asyncio.create_task(reminder_jobs.loop())
     yield
+    reminding.cancel()
     print("👋 PhotoAura API shutting down...")
 
 

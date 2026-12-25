@@ -580,6 +580,7 @@ export const bookingsApi = {
   unlock: (number: string, notify: boolean) =>
     post<Booking & { processing: boolean }>(`/bookings/${number}/unlock`, { notify }),
   cancel: (number: string, reason: string) => post<Booking>(`/bookings/${number}/cancel`, { reason }),
+  reminders: (number: string, on: boolean) => post<Booking>(`/bookings/${number}/reminders`, { on }),
   contractPdf: (number: string, preview = false) =>
     apiBlob(`/bookings/${number}/contract.pdf${preview ? "?preview=1" : ""}`),
   // the studio's copy and the client's copy are the same PDF behind different auth

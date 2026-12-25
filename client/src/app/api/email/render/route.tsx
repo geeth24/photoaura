@@ -8,6 +8,7 @@ import NewDownloadEmail, { newDownloadSubject } from "@/emails/new-download"
 import NewVideoEmail, { newVideoSubject } from "@/emails/new-video"
 import AlbumRevisionEmail, { albumRevisionSubject } from "@/emails/album-revision"
 import BookingInviteEmail, { bookingInviteSubject } from "@/emails/booking-invite"
+import BookingReminderEmail, { bookingReminderSubject, type BookingReminderProps } from "@/emails/booking-reminder"
 import BookingSignedEmail, { bookingSignedSubject } from "@/emails/booking-signed"
 import BookingRevisedEmail, { bookingRevisedSubject } from "@/emails/booking-revised"
 import PaymentReceivedEmail, { paymentReceivedSubject } from "@/emails/payment-received"
@@ -48,6 +49,10 @@ const templates = {
   "booking-revised": {
     component: BookingRevisedEmail,
     subject: (p: { bookingNumber: string }) => bookingRevisedSubject(p.bookingNumber),
+  },
+  "booking-reminder": {
+    component: BookingReminderEmail,
+    subject: (p: BookingReminderProps) => bookingReminderSubject(p),
   },
   "booking-signed": {
     component: BookingSignedEmail,

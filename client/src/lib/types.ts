@@ -374,6 +374,12 @@ export type Booking = {
   album: { id?: number; slug: string; name: string; locked: boolean } | null
   details_for_client: string | null
   notes_internal?: string | null
+  // studio only; null while the feature is off
+  reminders?: {
+    on: boolean
+    upcoming: { label: string; on: string }[]
+    sent: { label: string; at: string }[]
+  } | null
   delivered_at: string | null
   unlocked_at: string | null
   cancelled_at: string | null
