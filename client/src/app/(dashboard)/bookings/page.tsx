@@ -11,6 +11,7 @@ import type { BookingStatus, BookingSummary, MyBookingSummary } from "@/lib/type
 import { useDocumentTitle } from "@/lib/use-document-title"
 import { Skeleton } from "@/components/ui/skeleton"
 import { StatusChip } from "@/components/booking-status"
+import { CalendarLinks } from "@/components/calendar-links"
 import { cn } from "@/lib/utils"
 
 const eyebrow = "text-[10px] font-medium uppercase tracking-[0.35em] text-text-muted"
@@ -77,13 +78,16 @@ function StudioBookings() {
             {rows == null ? "Loading bookings…" : `${counts.active} active · ${counts.action} waiting on a client`}
           </p>
         </div>
-        <Link
-          href="/bookings/new"
-          className="flex h-11 items-center gap-2 bg-brand px-5 text-[11px] font-semibold uppercase tracking-[0.2em] text-surface transition-all hover:bg-text-primary hover:shadow-[0_0_40px_rgba(0,166,251,0.3)]"
-        >
-          <Plus className="size-3.5" />
-          New booking
-        </Link>
+        <div className="flex flex-wrap gap-3">
+          <CalendarLinks />
+          <Link
+            href="/bookings/new"
+            className="flex h-11 items-center gap-2 bg-brand px-5 text-[11px] font-semibold uppercase tracking-[0.2em] text-surface transition-all hover:bg-text-primary hover:shadow-[0_0_40px_rgba(0,166,251,0.3)]"
+          >
+            <Plus className="size-3.5" />
+            New booking
+          </Link>
+        </div>
       </motion.div>
 
       <div className="flex flex-wrap gap-2">

@@ -328,6 +328,12 @@ export type BookingPayment = {
   note: string | null
 }
 
+export interface CalendarLink {
+  key: string
+  name: string
+  path: string
+}
+
 export type Booking = {
   number: string
   status: BookingStatus
@@ -380,6 +386,8 @@ export type Booking = {
     upcoming: { label: string; on: string }[]
     sent: { label: string; at: string }[]
   } | null
+  // client only; null when there's no upcoming shoot to add
+  calendar?: { file: string; google: string } | null
   delivered_at: string | null
   unlocked_at: string | null
   cancelled_at: string | null

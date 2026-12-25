@@ -31,6 +31,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { ContractView } from "@/components/contract-view"
 import { BookingSteps, StatusChip } from "@/components/booking-status"
 import { PaymentsTable } from "@/components/booking-payments"
+import { AddToCalendar } from "@/components/add-to-calendar"
 import { InvoiceButton } from "@/components/invoice-button"
 import { StopsList, StopsMap, splitStops } from "@/components/location-stops"
 import { cn } from "@/lib/utils"
@@ -447,6 +448,7 @@ function Signed({ b }: { b: Booking }) {
           <motion.section {...fade(0.12)} className="space-y-4">
             <Eyebrow>Your event</Eyebrow>
             <EventFacts b={b} columns={2} />
+            {b.calendar && <AddToCalendar links={b.calendar} />}
             {b.details_for_client && <Details text={b.details_for_client} />}
           </motion.section>
 

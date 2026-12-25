@@ -29,6 +29,7 @@ from db.models import (
 )
 from dependencies import get_current_user, require_admin
 from routers.auth.auth_router import CLIENT_URL, issue_magic_link
+from routers.bookings.calendar_router import booking_calendar
 from routers.user.user import _primary_email, _verify_link
 from services import email_service, flags, proof_service, reminders, smart_gallery, upload_jobs
 from services.aws_service import s3_client
@@ -625,6 +626,7 @@ def _booking_json(session, b: Booking, admin: bool) -> dict:
         if album and (b.delivered_at or b.unlocked_at):
             out["album"] = {"slug": album.slug, "name": album.name, "locked": bool(album.proof_locked)}
         out["payment_instructions"] = _payment_instructions(b)
+        out["calendar"] = booking_calendar(b)
     return out
 
 
