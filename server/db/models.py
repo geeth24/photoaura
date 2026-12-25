@@ -567,3 +567,12 @@ class BookingReminder(Base):
     sent_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP)
 
     __table_args__ = (UniqueConstraint("booking_id", "key", name="uq_booking_reminder"),)
+
+
+class CalendarFeed(Base):
+    """The secret link to a photographer's shoots, or to everyone's ("all")."""
+
+    __tablename__ = "calendar_feeds"
+
+    key: Mapped[str] = mapped_column(String(20), primary_key=True)
+    token: Mapped[str] = mapped_column(String(64), unique=True)

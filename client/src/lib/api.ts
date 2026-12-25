@@ -10,6 +10,7 @@ import type {
   BookingPhotographer,
   BookingPreview,
   BookingSummary,
+  CalendarLink,
   MyBookingSummary,
   MyInvoice,
   PaymentMethod,
@@ -548,6 +549,8 @@ export function saveAppConfig(
 const post = <T>(path: string, body?: unknown) =>
   apiFetch<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) })
 
+export const calendarUrl = (path: string) => `${API_URL}${path}`
+
 export const bookingsApi = {
   packages: () => apiFetch<BookingPackage[]>("/booking-packages"),
   photographers: () => apiFetch<BookingPhotographer[]>("/booking-photographers"),
@@ -581,6 +584,8 @@ export const bookingsApi = {
     post<Booking & { processing: boolean }>(`/bookings/${number}/unlock`, { notify }),
   cancel: (number: string, reason: string) => post<Booking>(`/bookings/${number}/cancel`, { reason }),
   reminders: (number: string, on: boolean) => post<Booking>(`/bookings/${number}/reminders`, { on }),
+  calendars: () => apiFetch<CalendarLink[]>("/calendar-feeds"),
+  resetCalendar: (key: string) => post<CalendarLink[]>(`/calendar-feeds/${key}/reset`),
   contractPdf: (number: string, preview = false) =>
     apiBlob(`/bookings/${number}/contract.pdf${preview ? "?preview=1" : ""}`),
   // the studio's copy and the client's copy are the same PDF behind different auth
