@@ -516,6 +516,7 @@ class Booking(Base):
     unlocked_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP)
     cancelled_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP)
     cancel_reason: Mapped[Optional[str]] = mapped_column(Text)
+    reminders_off: Mapped[bool] = mapped_column(Boolean, server_default="false", default=False)
     created_at: Mapped[Optional[datetime]] = mapped_column(
         TIMESTAMP, server_default=text("CURRENT_TIMESTAMP")
     )
@@ -550,3 +551,19 @@ class BookingPayment(Base):
     )
 
     booking: Mapped["Booking"] = relationship(back_populates="payments")
+
+
+class BookingReminder(Base):
+    """A reminder email to a booking's client; sent_at is empty while it's going out."""
+
+    __tablename__ = "booking_reminders"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    booking_id: Mapped[int] = mapped_column(ForeignKey("bookings.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(20))  # sign | event | payment | picks
+    # names the occasion, like "sign-3:2026-12-24"
+    key: Mapped[str] = mapped_column(String(60))
+    claimed_at: Mapped[datetime] = mapped_column(TIMESTAMP)
+    sent_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP)
+
+    __table_args__ = (UniqueConstraint("booking_id", "key", name="uq_booking_reminder"),)

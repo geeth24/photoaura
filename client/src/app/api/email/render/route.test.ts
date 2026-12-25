@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest"
 import { POST } from "./route"
 import AlbumRevisionEmail from "@/emails/album-revision"
 import BookingInviteEmail from "@/emails/booking-invite"
+import BookingReminderEmail from "@/emails/booking-reminder"
 import BookingRevisedEmail from "@/emails/booking-revised"
 import BookingSignedEmail from "@/emails/booking-signed"
 import ClientInviteEmail from "@/emails/client-invite"
@@ -13,8 +14,16 @@ import NewVideoEmail from "@/emails/new-video"
 import PaymentReceivedEmail from "@/emails/payment-received"
 import VerifyEmail from "@/emails/verify-email"
 
+const common = {
+  fullName: "Jordan Ellis",
+  link: "https://aura.reactiveshots.com/auth/verify?token=preview&next=/bookings/RS-1042",
+  bookingNumber: "RS-1042",
+  eventType: "Wedding",
+  eventDate: "Saturday, November 14, 2026",
+}
+
 // every template name server/services/email_service.py and the bookings router send
-const cases: [name: string, props: { link: string }, subject: string, art: string][] = [
+const cases: [name: string, props: { link: string; [prop: string]: unknown }, subject: string, art: string][] = [
   ["login-link", LoginLinkEmail.PreviewProps, "Your Reactive Shots login link", "login-link"],
   ["verify-email", VerifyEmail.PreviewProps, "Confirm this email for Reactive Shots", "verify-email"],
   ["client-invite", ClientInviteEmail.PreviewProps, "Your gallery is ready — Ellis & Park Wedding", "gallery-ready"],
@@ -28,6 +37,25 @@ const cases: [name: string, props: { link: string }, subject: string, art: strin
     "booking-invite",
   ],
   ["booking-revised", BookingRevisedEmail.PreviewProps, "Your updated agreement — RS-1042", "booking-revised"],
+  ["booking-reminder", BookingReminderEmail.PreviewProps, "Your shoot is in 3 days", "booking-invite"],
+  [
+    "booking-reminder",
+    { ...common, kind: "sign" },
+    "Reminder: your agreement is ready to sign — RS-1042",
+    "booking-revised",
+  ],
+  [
+    "booking-reminder",
+    { ...common, kind: "payment", label: "Final payment", amount: "$1,200.00", zelle: "a@b.c", memo: "RS-1042 final" },
+    "Reminder: $1,200.00 due for RS-1042",
+    "booking-signed",
+  ],
+  [
+    "booking-reminder",
+    { ...common, kind: "picks", albumName: "Ellis & Park Wedding" },
+    "Pick your favorites — Ellis & Park Wedding",
+    "gallery-delivered",
+  ],
   ["booking-signed", BookingSignedEmail.PreviewProps, "Your agreement is signed — RS-1042", "booking-signed"],
   ["payment-received", PaymentReceivedEmail.PreviewProps, "Payment received: $960.00 for RS-1042", "payment-received"],
   [

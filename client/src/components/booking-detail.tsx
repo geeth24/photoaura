@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   ArrowUpRight,
   Ban,
+  Bell,
   CalendarDays,
   Download,
   Eye,
@@ -57,6 +58,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
+import { BookingReminders } from "@/components/booking-reminders"
 import { BookingSteps, StatusChip } from "@/components/booking-status"
 import {
   AddChargeDialog,
@@ -529,6 +531,13 @@ export function BookingDetail({ number }: { number: string }) {
           {b.notes_internal && (
             <Card title="Internal notes" icon={Lock}>
               <p className="whitespace-pre-line text-[13px] leading-relaxed text-text-secondary">{b.notes_internal}</p>
+            </Card>
+          )}
+
+          {b.reminders && !cancelled && b.status !== "draft" && (
+            <Card title="Reminders" icon={Bell}>
+              {/* only its own part, so a payment recorded meanwhile isn't rolled back */}
+              <BookingReminders booking={b} onDone={(reminders) => setB((cur) => cur && { ...cur, reminders })} />
             </Card>
           )}
 

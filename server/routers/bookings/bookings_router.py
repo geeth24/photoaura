@@ -4,23 +4,33 @@ proof-mode gallery that unlocks with the final payment."""
 import os
 import re
 import secrets
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import List, Optional, Union
 from uuid import uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel
-from sqlalchemy import Integer, cast, func
+from sqlalchemy import Integer, cast, func, or_
 from sqlalchemy.orm import Session, selectinload
 
 from config import settings
 from db.base import get_session, session_scope
-from db.models import Album, Booking, BookingPayment, FileMetadata, User, UserAlbumPermission, UserEmail
+from db.models import (
+    Album,
+    Booking,
+    BookingPayment,
+    BookingReminder,
+    FileMetadata,
+    PhotoFavorite,
+    User,
+    UserAlbumPermission,
+    UserEmail,
+)
 from dependencies import get_current_user, require_admin
 from routers.auth.auth_router import CLIENT_URL, issue_magic_link
 from routers.user.user import _primary_email, _verify_link
-from services import email_service, proof_service, smart_gallery, upload_jobs
+from services import email_service, flags, proof_service, reminders, smart_gallery, upload_jobs
 from services.aws_service import s3_client
 from services.booking_service import (
     BOOKING_PACKAGES,
@@ -131,6 +141,10 @@ class AlbumLinkIn(BaseModel):
 
 class CancelIn(BaseModel):
     reason: Optional[str] = None
+
+
+class RemindersIn(BaseModel):
+    on: bool
 
 
 class UnlockIn(BaseModel):
@@ -503,6 +517,47 @@ def _timeline(b: Booking) -> list:
     return [{"at": _iso(at), "label": label} for at, label in sorted((e for e in events if e[0]), key=lambda e: e[0])]
 
 
+def _picked(session, b: Booking) -> bool:
+    """Whether the client's family has hearted anything in the gallery."""
+    client = session.get(User, b.client_user_id) if b.client_user_id and b.album_id else None
+    if not client:
+        return False
+    owner = client.parent_user_id or client.id
+    return (
+        session.query(PhotoFavorite.id)
+        .join(User, User.id == PhotoFavorite.user_id)
+        .filter(PhotoFavorite.album_id == b.album_id, or_(User.id == owner, User.parent_user_id == owner))
+        .first()
+        is not None
+    )
+
+
+def _reminders_json(session, b: Booking) -> Optional[dict]:
+    """None while the feature is off, which hides it in the studio."""
+    if not flags.is_enabled(reminders.FLAG):
+        return None
+    sent = (
+        session.query(BookingReminder)
+        .filter(BookingReminder.booking_id == b.id, BookingReminder.sent_at.isnot(None))
+        .order_by(BookingReminder.sent_at)
+        .all()
+    )
+    done = {r.key for r in sent}
+    now = reminders.local_now()
+    today = now.date()
+    # nothing more goes out today
+    if now.hour >= reminders.SEND_HOURS.stop or any(local_date(r.sent_at) == today for r in sent):
+        today += timedelta(days=1)
+    todo = [r for r in reminders.schedule(b, _next_payment(b), _picked(session, b)) if r.key not in done]
+    return {
+        "on": not b.reminders_off,
+        "upcoming": [
+            {"label": reminders.LABELS[r.kind], "on": on.isoformat()} for on, r in reminders.upcoming(todo, today)
+        ],
+        "sent": [{"label": reminders.LABELS[r.kind], "at": _iso(r.sent_at)} for r in sent],
+    }
+
+
 def _booking_json(session, b: Booking, admin: bool) -> dict:
     u, name, email = _client_of(session, b)
     album = session.get(Album, b.album_id) if b.album_id else None
@@ -563,6 +618,7 @@ def _booking_json(session, b: Booking, admin: bool) -> dict:
     if admin:
         contract["signed_ip"] = b.signed_ip
         out["notes_internal"] = b.notes_internal
+        out["reminders"] = _reminders_json(session, b)
         if album:
             out["album"] = {"id": album.id, "slug": album.slug, "name": album.name, "locked": bool(album.proof_locked)}
     else:
@@ -1155,6 +1211,20 @@ def unlock_booking_album(
     started = _schedule_unlock(session, b, background, notify=bool(body and body.notify))
     session.commit()
     return {**_booking_json(session, b, admin=True), "processing": started}
+
+
+@router.post("/api/bookings/{number}/reminders")
+def set_reminders(
+    number: str,
+    body: RemindersIn,
+    _admin=Depends(require_admin),
+    session: Session = Depends(get_session),
+):
+    b = _get(session, number)
+    b.reminders_off = not body.on
+    b.updated_at = _now()
+    session.commit()
+    return _booking_json(session, b, admin=True)
 
 
 @router.post("/api/bookings/{number}/cancel")
