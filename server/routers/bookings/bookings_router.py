@@ -4,7 +4,7 @@ proof-mode gallery that unlocks with the final payment."""
 import os
 import re
 import secrets
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import List, Optional, Union
 from uuid import uuid4
 
@@ -536,18 +536,23 @@ def _reminders_json(session, b: Booking) -> Optional[dict]:
     """None while the feature is off, which hides it in the studio."""
     if not flags.is_enabled(reminders.FLAG):
         return None
-    sent = session.query(BookingReminder).filter_by(booking_id=b.id).order_by(BookingReminder.sent_at).all()
+    sent = (
+        session.query(BookingReminder)
+        .filter(BookingReminder.booking_id == b.id, BookingReminder.sent_at.isnot(None))
+        .order_by(BookingReminder.sent_at)
+        .all()
+    )
     done = {r.key for r in sent}
-    today = today_local()
-    upcoming = [
-        r for r in reminders.schedule(b, _next_payment(b), _picked(session, b))
-        if r.key not in done and not r.missed(today)
-    ]
+    now = reminders.local_now()
+    today = now.date()
+    # nothing more goes out today
+    if now.hour >= reminders.SEND_HOURS.stop or any(local_date(r.sent_at) == today for r in sent):
+        today += timedelta(days=1)
+    todo = [r for r in reminders.schedule(b, _next_payment(b), _picked(session, b)) if r.key not in done]
     return {
         "on": not b.reminders_off,
         "upcoming": [
-            {"label": reminders.LABELS[r.kind], "on": max(r.on, today).isoformat()}
-            for r in sorted(upcoming, key=lambda r: r.on)
+            {"label": reminders.LABELS[r.kind], "on": on.isoformat()} for on, r in reminders.upcoming(todo, today)
         ],
         "sent": [{"label": reminders.LABELS[r.kind], "at": _iso(r.sent_at)} for r in sent],
     }

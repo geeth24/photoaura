@@ -31,6 +31,24 @@ def test_no_signing_nudge_on_or_after_the_event():
     assert plan(booking(signed_at=None, event_date=date(2026, 12, 7))) == [("sign", date(2026, 12, 3))]
 
 
+def test_a_late_signing_nudge_never_lands_on_the_event_day():
+    r = reminders.schedule(booking(signed_at=None, event_date=date(2026, 12, 4)), None, False)[0]
+    assert r.due(date(2026, 12, 3))
+    assert not r.due(date(2026, 12, 4))
+
+
+def test_two_on_the_same_day_are_listed_on_the_days_they_go_out():
+    b = booking(event_date=date(2026, 12, 7))
+    todo = reminders.schedule(b, RETAINER, False)
+    listed = [(day, r.kind) for day, r in reminders.upcoming(todo, date(2026, 12, 4))]
+    assert listed == [(date(2026, 12, 4), "event"), (date(2026, 12, 5), "payment"), (date(2026, 12, 8), "payment")]
+
+
+def test_one_that_runs_out_of_days_is_not_listed():
+    todo = reminders.schedule(booking(), None, False)
+    assert reminders.upcoming(todo, todo[0].last + timedelta(days=1)) == []
+
+
 def test_a_revised_agreement_restarts_the_wait_with_new_keys():
     before = reminders.schedule(booking(signed_at=None), None, False)
     after = reminders.schedule(booking(signed_at=None, contract_rendered_at=datetime(2026, 12, 5, 18)), None, False)
@@ -121,3 +139,12 @@ def test_an_outage_reads_as_off_and_is_not_retried_every_time(switchbase):
     assert not flags.is_enabled("a")
     assert not flags.is_enabled("a")
     assert len(calls) == 1
+
+
+def test_an_outage_turns_off_a_flag_that_was_on(switchbase):
+    found = {"a": {"value": True, "reason": "default"}}
+    switchbase.setattr(flags.requests, "post", lambda *a, **k: _Reply(found))
+    assert flags.is_enabled("a")
+    switchbase.setattr(flags, "_checked_at", float("-inf"))
+    switchbase.setattr(flags.requests, "post", lambda *a, **k: 1 / 0)
+    assert not flags.is_enabled("a")

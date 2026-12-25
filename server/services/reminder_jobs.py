@@ -1,10 +1,10 @@
 """Sends booking reminders during the day in Dallas, at most one a day per booking."""
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
+from sqlalchemy import and_
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import selectinload
 
 from db.base import session_scope
 from db.models import Album, Booking, BookingReminder
@@ -19,38 +19,21 @@ from services import email_service, flags, reminders
 from services.booking_service import dollars, local_date, long_date, photographer
 
 EVERY_SECONDS = 15 * 60
-SEND_HOURS = range(10, 18)
+ABANDONED = timedelta(minutes=10)
 
 
-def _local_now() -> datetime:
-    from zoneinfo import ZoneInfo
-
-    return datetime.now(ZoneInfo("America/Chicago"))
+def _open() -> bool:
+    return reminders.local_now().hour in reminders.SEND_HOURS and flags.is_enabled(reminders.FLAG)
 
 
-def due(session, today) -> list:
-    """(booking, reminder) pairs to send today."""
-    rows = (
-        session.query(Booking)
-        .options(selectinload(Booking.payments))
-        .filter(Booking.sent_at.isnot(None), Booking.cancelled_at.is_(None), Booking.reminders_off.is_(False))
-        .order_by(Booking.id)
-        .all()
-    )
-    sent: dict = {}
-    for row in session.query(BookingReminder).filter(BookingReminder.booking_id.in_([b.id for b in rows])):
-        sent.setdefault(row.booking_id, []).append(row)
-    out = []
-    for b in rows:
-        mine = sent.get(b.id, [])
-        if any(local_date(r.sent_at) == today for r in mine):
-            continue
-        done = {r.key for r in mine}
-        for r in reminders.schedule(b, _next_payment(b), _picked(session, b)):
-            if r.key not in done and r.due(today):
-                out.append((b, r))
-                break
-    return out
+def next_due(session, b: Booking, today):
+    """The one reminder this booking should get today, if any."""
+    sent = session.query(BookingReminder).filter_by(booking_id=b.id).filter(BookingReminder.sent_at.isnot(None)).all()
+    if any(local_date(r.sent_at) == today for r in sent):
+        return None
+    done = {r.key for r in sent}
+    plan = reminders.schedule(b, _next_payment(b), _picked(session, b))
+    return next((r for r in plan if r.key not in done and r.due(today)), None)
 
 
 def _message(session, b: Booking, r, today):
@@ -90,42 +73,63 @@ def _message(session, b: Booking, r, today):
     return email, props
 
 
+def _now() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
 def _claim(session, booking_id: int, r) -> bool:
-    """Record it before sending, so two running copies can't both email the client."""
-    row = (
-        insert(BookingReminder)
-        .values(booking_id=booking_id, kind=r.kind, key=r.key, sent_at=datetime.now(timezone.utc).replace(tzinfo=None))
-        .on_conflict_do_nothing()
-        .returning(BookingReminder.id)
-    )
+    """Taken before sending, so two running copies can't both email the client.
+    A claim left behind by a restart can be taken again after a while."""
+    now = _now()
+    row = insert(BookingReminder).values(booking_id=booking_id, kind=r.kind, key=r.key, claimed_at=now)
+    row = row.on_conflict_do_update(
+        constraint="uq_booking_reminder",
+        set_={"claimed_at": now},
+        where=and_(BookingReminder.sent_at.is_(None), BookingReminder.claimed_at < now - ABANDONED),
+    ).returning(BookingReminder.id)
     claimed = session.execute(row).first() is not None
     session.commit()
     return claimed
 
 
-def _send(booking_id: int, r, today) -> bool:
+def _send(booking_id: int) -> bool:
+    today = reminders.local_now().date()
     with session_scope() as s:
         b = s.get(Booking, booking_id)
-        message = _message(s, b, r, today) if b else None
+        r = next_due(s, b, today) if b else None
+        message = _message(s, b, r, today) if r else None
         if not message or not _claim(s, booking_id, r):
             return False
     email, props = message
     ok = email_service.send_template(email, "booking-reminder", props)
     print(f"reminder {r.key} for {props['bookingNumber']}: {'sent' if ok else 'not sent, will retry'}")
-    if not ok:
-        with session_scope() as s:
-            s.query(BookingReminder).filter_by(booking_id=booking_id, key=r.key).delete()
+    with session_scope() as s:
+        mine = s.query(BookingReminder).filter_by(booking_id=booking_id, key=r.key)
+        if ok:
+            mine.update({"sent_at": _now()})
+        else:
+            mine.delete()
     return ok
 
 
 def run_once() -> int:
-    now = _local_now()
-    if now.hour not in SEND_HOURS or not flags.is_enabled(reminders.FLAG):
+    if not _open():
         return 0
-    today = now.date()
     with session_scope() as s:
-        todo = [(b.id, r) for b, r in due(s, today)]
-    return sum(_send(booking_id, r, today) for booking_id, r in todo)
+        ids = [
+            i for (i,) in s.query(Booking.id)
+            .filter(Booking.sent_at.isnot(None), Booking.cancelled_at.is_(None), Booking.reminders_off.is_(False))
+            .order_by(Booking.id)
+        ]
+    count = 0
+    for booking_id in ids:
+        if not _open():
+            break
+        try:
+            count += _send(booking_id)
+        except Exception as e:
+            print(f"reminder for booking {booking_id} failed:", e)
+    return count
 
 
 async def loop():

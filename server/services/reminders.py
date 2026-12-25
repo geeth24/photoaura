@@ -1,8 +1,9 @@
 """When a booking's client gets a nudge. Dates only; reminder_jobs sends them."""
 
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Optional
+from zoneinfo import ZoneInfo
 
 from services.booking_service import local_date
 
@@ -20,6 +21,11 @@ PAYMENT_DAYS = {"retainer": (3, 7), "event_day": (2, 7), "final": (3, 10)}
 PICKS_DAYS = 7
 # how late one may still go out; keeps old bookings quiet when this is first switched on
 GRACE_DAYS = 2
+SEND_HOURS = range(10, 18)
+
+
+def local_now() -> datetime:
+    return datetime.now(ZoneInfo("America/Chicago"))
 
 
 @dataclass(frozen=True)
@@ -27,16 +33,19 @@ class Reminder:
     kind: str
     key: str
     on: date
+    last: date
 
     def due(self, today: date) -> bool:
-        return self.on <= today <= self.on + timedelta(days=GRACE_DAYS)
-
-    def missed(self, today: date) -> bool:
-        return today > self.on + timedelta(days=GRACE_DAYS)
+        return self.on <= today <= self.last
 
 
-def _after(kind: str, name: str, base: date, days: tuple) -> list:
-    return [Reminder(kind, f"{name}-{n}:{base}", base + timedelta(days=n)) for n in days]
+def _on(kind: str, key: str, on: date, before: Optional[date] = None) -> Reminder:
+    last = on + timedelta(days=GRACE_DAYS)
+    return Reminder(kind, key, on, min(last, before - timedelta(days=1)) if before else last)
+
+
+def _after(kind: str, name: str, base: date, days: tuple, before: Optional[date] = None) -> list:
+    return [_on(kind, f"{name}-{n}:{base}", base + timedelta(days=n), before) for n in days]
 
 
 def _payment_base(b, nxt: dict) -> Optional[date]:
@@ -60,16 +69,32 @@ def schedule(b, nxt: Optional[dict], picked: bool) -> list:
     if not b.signed_at:
         # a revised agreement restarts the wait
         base = local_date(max(b.sent_at, b.contract_rendered_at or b.sent_at))
-        return [r for r in _after("sign", "sign", base, SIGN_DAYS) if not b.event_date or r.on < b.event_date]
+        return [r for r in _after("sign", "sign", base, SIGN_DAYS, b.event_date) if r.on <= r.last]
 
     out = []
     if b.event_date:
         on = b.event_date - timedelta(days=EVENT_DAYS_BEFORE)
         if local_date(b.signed_at) < on:
-            out.append(Reminder("event", f"event:{b.event_date}", on))
+            out.append(_on("event", f"event:{b.event_date}", on))
     if nxt and nxt["due"]:
         kind = "final" if nxt["kind"] == "extra" else nxt["kind"]
         out += _after("payment", f"pay-{kind}", _payment_base(b, nxt), PAYMENT_DAYS[kind])
     if b.delivered_at and b.album_id and b.revisions != 0 and not picked:
-        out.append(Reminder("picks", "picks", local_date(b.delivered_at) + timedelta(days=PICKS_DAYS)))
+        out.append(_on("picks", "picks", local_date(b.delivered_at) + timedelta(days=PICKS_DAYS)))
+    return out
+
+
+def upcoming(todo: list, start: date) -> list:
+    """(day, reminder) as they will go out from that day on, one a day."""
+    out, day = [], start
+    left = [r for r in todo if r.last >= day]
+    while left:
+        ready = next((r for r in left if r.due(day)), None)
+        if ready:
+            out.append((day, ready))
+            left.remove(ready)
+        day += timedelta(days=1)
+        left = [r for r in left if r.last >= day]
+        if left:
+            day = max(day, min(r.on for r in left))
     return out

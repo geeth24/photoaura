@@ -7,7 +7,7 @@ import { fmtDay, fmtStamp } from "@/lib/bookings"
 import type { Booking } from "@/lib/types"
 import { Switch } from "@/components/ui/switch"
 
-export function BookingReminders({ booking: b, onDone }: { booking: Booking; onDone: (b: Booking) => void }) {
+export function BookingReminders({ booking: b, onDone }: { booking: Booking; onDone: (r: Booking["reminders"]) => void }) {
   const [busy, setBusy] = useState(false)
   const r = b.reminders
   if (!r) return null
@@ -16,7 +16,7 @@ export function BookingReminders({ booking: b, onDone }: { booking: Booking; onD
   const toggle = async (on: boolean) => {
     setBusy(true)
     try {
-      onDone(await bookingsApi.reminders(b.number, on))
+      onDone((await bookingsApi.reminders(b.number, on)).reminders)
       toast.success(on ? "Reminders are on" : `${first} won't get reminders`)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn't change reminders")

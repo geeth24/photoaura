@@ -4,8 +4,8 @@ Revision ID: 0030
 Revises: 0029
 Create Date: 2026-12-24
 
-One row per reminder sent, so a client never gets the same one twice, and a
-switch to keep a booking quiet.
+One row per reminder, claimed before it's sent so a client never gets the same
+one twice, and a switch to keep a booking quiet.
 """
 
 from typing import Sequence, Union
@@ -27,7 +27,8 @@ def upgrade() -> None:
         sa.Column("booking_id", sa.Integer(), sa.ForeignKey("bookings.id", ondelete="CASCADE"), nullable=False),
         sa.Column("kind", sa.String(20), nullable=False),
         sa.Column("key", sa.String(60), nullable=False),
-        sa.Column("sent_at", sa.TIMESTAMP(), nullable=False),
+        sa.Column("claimed_at", sa.TIMESTAMP(), nullable=False),
+        sa.Column("sent_at", sa.TIMESTAMP(), nullable=True),
         sa.UniqueConstraint("booking_id", "key", name="uq_booking_reminder"),
     )
 

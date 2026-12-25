@@ -29,7 +29,8 @@ def _refresh():
         r.raise_for_status()
         _flags = r.json()["flags"]
     except Exception as e:
-        print("switchbase unreachable, keeping the last flags:", type(e).__name__)
+        _flags = {}
+        print("switchbase unreachable, every flag is off:", type(e).__name__)
 
 
 def is_enabled(flag: str) -> bool:

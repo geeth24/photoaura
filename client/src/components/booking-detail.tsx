@@ -536,7 +536,8 @@ export function BookingDetail({ number }: { number: string }) {
 
           {b.reminders && !cancelled && b.status !== "draft" && (
             <Card title="Reminders" icon={Bell}>
-              <BookingReminders booking={b} onDone={setB} />
+              {/* only its own part, so a payment recorded meanwhile isn't rolled back */}
+              <BookingReminders booking={b} onDone={(reminders) => setB((cur) => cur && { ...cur, reminders })} />
             </Card>
           )}
 

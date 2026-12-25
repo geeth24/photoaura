@@ -554,7 +554,7 @@ class BookingPayment(Base):
 
 
 class BookingReminder(Base):
-    """A reminder email that went to a booking's client."""
+    """A reminder email to a booking's client; sent_at is empty while it's going out."""
 
     __tablename__ = "booking_reminders"
 
@@ -563,6 +563,7 @@ class BookingReminder(Base):
     kind: Mapped[str] = mapped_column(String(20))  # sign | event | payment | picks
     # names the occasion, like "sign-3:2026-12-24"
     key: Mapped[str] = mapped_column(String(60))
-    sent_at: Mapped[datetime] = mapped_column(TIMESTAMP)
+    claimed_at: Mapped[datetime] = mapped_column(TIMESTAMP)
+    sent_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP)
 
     __table_args__ = (UniqueConstraint("booking_id", "key", name="uq_booking_reminder"),)
